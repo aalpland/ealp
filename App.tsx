@@ -1,0 +1,2616 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Modal,
+  Platform,
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { Ionicons } from '@expo/vector-icons';
+import { createEmptyState, loadAppState, saveAppState } from './src/storage';
+import {
+  AdminAccount,
+  AdminTab,
+  AppState,
+  AppView,
+  Citizen,
+  CitizenshipApp,
+  RenewalRequest,
+  RequestStatus,
+} from './src/types';
+import {
+  addYearsISO,
+  generateACKN,
+  generateId,
+  generateOneTimePassword,
+  generateRef,
+  generateSerial,
+  nowStamp,
+  todayISO,
+} from './src/utils';
+
+const DELIVERY_OPTIONS = [
+  'Nüfus Müdürlüğünden Teslim',
+];
+
+export default function App() {
+  const { width } = useWindowDimensions();
+  const isWide = width >= 860;
+
+  const [state, setState] = useState<AppState>(createEmptyState);
+  const [hydrated, setHydrated] = useState(false);
+
+  const [view, setView] = useState<AppView>('home');
+  const [adminTab, setAdminTab] = useState<AdminTab>('overview');
+  const [currentUser, setCurrentUser] = useState<AdminAccount | null>(null);
+  const [currentCitizen, setCurrentCitizen] = useState<Citizen | null>(null);
+  const [newCitizenPassword, setNewCitizenPassword] = useState('');
+
+  // Toast / feedback banner
+  const [banner, setBanner] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(
+    null
+  );
+
+  // Modal state
+  const [modalContent, setModalContent] = useState<{
+    title: string;
+    body: React.ReactNode;
+  } | null>(null);
+
+  // Citizenship Form
+  const [czFirstName, setCzFirstName] = useState('');
+  const [czLastName, setCzLastName] = useState('');
+  const [czBirthDate, setCzBirthDate] = useState('');
+  const [czBirthPlace, setCzBirthPlace] = useState('');
+  const [czMotherName, setCzMotherName] = useState('');
+  const [czFatherName, setCzFatherName] = useState('');
+  const [czEmail, setCzEmail] = useState('');
+  const [czProfession, setCzProfession] = useState('');
+  const [czRegion, setCzRegion] = useState('');
+  const [czStatement, setCzStatement] = useState('');
+
+  // ID Renewal Form
+  const [rnAckn, setRnAckn] = useState('');
+  const [rnFullName, setRnFullName] = useState('');
+  const [rnRegion, setRnRegion] = useState('');
+  const [rnDelivery, setRnDelivery] = useState(DELIVERY_OPTIONS[0]);
+  const [rnNotes, setRnNotes] = useState('');
+
+  // Track Lookup
+  const [trackInput, setTrackInput] = useState('');
+  const [trackResult, setTrackResult] = useState<{
+    kind: 'citizenship' | 'renewal' | 'citizen' | 'none';
+    cz?: CitizenshipApp;
+    rn?: RenewalRequest;
+    ct?: Citizen;
+    query?: string;
+  } | null>(null);
+
+  // Admin Login / First-time Setup
+  const [setupDisplayName, setSetupDisplayName] = useState('');
+  const [setupUsername, setSetupUsername] = useState('');
+  const [setupPassword, setSetupPassword] = useState('');
+  const [loginUsername, setLoginUsername] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+
+  // Admin Filters & Search
+  const [czFilter, setCzFilter] = useState<'all' | RequestStatus>('all');
+  const [rnFilter, setRnFilter] = useState<'all' | RequestStatus>('all');
+  const [registrySearch, setRegistrySearch] = useState('');
+
+  // Admin Country Settings Draft
+  const [setCountryName, setSetCountryName] = useState('');
+  const [setGovType, setSetGovType] = useState('');
+  const [setCapital, setSetCapital] = useState('');
+  const [setCurrencyName, setSetCurrencyName] = useState('');
+  const [setCurrencyCode, setSetCurrencyCode] = useState('');
+  const [setMotto, setSetMotto] = useState('');
+  const [setAnnouncement, setSetAnnouncement] = useState('');
+  const [setTaxRate, setSetTaxRate] = useState('0');
+  const [setFee, setSetFee] = useState('0');
+  const [setValidity, setSetValidity] = useState('10');
+
+  // Add Region
+  const [newRegionName, setNewRegionName] = useState('');
+  const [newRegionCenter, setNewRegionCenter] = useState('');
+
+  // Add Decree
+  const [newDecreeTitle, setNewDecreeTitle] = useState('');
+  const [newDecreeSummary, setNewDecreeSummary] = useState('');
+
+  // Add Additional Admin
+  const [newAdminName, setNewAdminName] = useState('');
+  const [newAdminRole, setNewAdminRole] = useState('');
+  const [newAdminUser, setNewAdminUser] = useState('');
+  const [newAdminPass, setNewAdminPass] = useState('');
+
+  useEffect(() => {
+    loadAppState().then((loaded) => {
+      setState(loaded);
+      syncSettingsDraft(loaded);
+      setHydrated(true);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    saveAppState(state);
+  }, [state, hydrated]);
+
+  useEffect(() => {
+    if (!banner) return;
+    const t = setTimeout(() => setBanner(null), 3500);
+    return () => clearTimeout(t);
+  }, [banner]);
+
+  function syncSettingsDraft(s: AppState) {
+    setSetCountryName(s.settings.countryName);
+    setSetGovType(s.settings.governmentType);
+    setSetCapital(s.settings.capital);
+    setSetCurrencyName(s.settings.currencyName);
+    setSetCurrencyCode(s.settings.currencyCode);
+    setSetMotto(s.settings.motto);
+    setSetAnnouncement(s.settings.announcement);
+    setSetTaxRate(String(s.settings.taxRate));
+    setSetFee(String(s.settings.citizenshipFee));
+    setSetValidity(String(s.settings.idValidityYears));
+  }
+
+  function showToast(text: string, type: 'success' | 'error' | 'info' = 'info') {
+    setBanner({ text, type });
+  }
+
+  function appendAudit(prev: AppState, actor: string, text: string) {
+    return [
+      { id: generateId(), time: nowStamp(), actor, text },
+      ...prev.auditLog.slice(0, 49),
+    ];
+  }
+
+  const pendingCzCount = useMemo(
+    () => state.citizenshipApps.filter((a) => a.status === 'pending').length,
+    [state.citizenshipApps]
+  );
+
+  const pendingRnCount = useMemo(
+    () => state.renewalRequests.filter((r) => r.status === 'pending').length,
+    [state.renewalRequests]
+  );
+
+  const currencyLabel = state.settings.currencyCode || state.settings.currencyName || 'Birim';
+
+  // Submit Citizenship Application
+  function handleCitizenshipSubmit() {
+    if (!czFirstName.trim() || !czLastName.trim() || !czBirthDate.trim() || !czEmail.trim() || !czStatement.trim()) {
+      showToast('Lütfen zorunlu alanları doldurun.', 'error');
+      return;
+    }
+    const ref = generateRef('ALP');
+    const fullName = `${czFirstName.trim()} ${czLastName.trim()}`;
+    const app: CitizenshipApp = {
+      ref,
+      firstName: czFirstName.trim(),
+      lastName: czLastName.trim(),
+      fullName,
+      motherName: czMotherName.trim(),
+      fatherName: czFatherName.trim(),
+      birthDate: czBirthDate.trim(),
+      birthPlace: czBirthPlace.trim() || 'Belirtilmedi',
+      email: czEmail.trim(),
+      profession: czProfession.trim(),
+      region: czRegion.trim() || (state.regions[0]?.name ?? 'Belirtilmedi'),
+      statement: czStatement.trim(),
+      status: 'pending',
+      createdAt: nowStamp(),
+      decisionNote: '',
+      assignedAckn: '',
+    };
+
+    setState((prev) => ({
+      ...prev,
+      citizenshipApps: [app, ...prev.citizenshipApps],
+      auditLog: appendAudit(prev, 'Vatandaş Portalı', `${ref} vatandaşlık başvurusu oluşturuldu (${fullName}).`),
+    }));
+
+    setCzFirstName('');
+    setCzLastName('');
+    setCzBirthDate('');
+    setCzBirthPlace('');
+    setCzMotherName('');
+    setCzFatherName('');
+    setCzEmail('');
+    setCzProfession('');
+    setCzRegion('');
+    setCzStatement('');
+
+    setModalContent({
+      title: 'Vatandaşlık Başvurusu Alındı',
+      body: (
+        <View style={{ gap: 10, alignItems: 'center' }}>
+          <Ionicons name="checkmark-circle" size={44} color="#166534" />
+          <Text style={styles.modalTextCenter}>
+            Sayın <Text style={styles.bold}>{fullName}</Text>, başvurunuz onay kuyruğuna eklendi.
+          </Text>
+          <View style={styles.refBox}>
+            <Text style={styles.refBoxLabel}>TAKİP KODUNUZ</Text>
+            <Text style={styles.refBoxCode}>{ref}</Text>
+          </View>
+          <Text style={styles.mutedSmall}>
+            Durumunuzu Başvuru Sorgulama sekmesinden bu kod ile takip edebilirsiniz.
+          </Text>
+        </View>
+      ),
+    });
+    showToast(`Başvuru alındı: ${ref}`, 'success');
+  }
+
+  // Submit ID Renewal Request
+  function handleRenewalSubmit() {
+    if (!/^\d{11}$/.test(rnAckn.trim())) {
+      showToast('Kimlik numarası tam olarak 11 haneli rakam olmalıdır.', 'error');
+      return;
+    }
+    if (!rnFullName.trim()) {
+      showToast('Lütfen ad soyad bilgisini girin.', 'error');
+      return;
+    }
+
+    const ref = generateRef('KY');
+    const req: RenewalRequest = {
+      ref,
+      ackn: rnAckn.trim(),
+      fullName: rnFullName.trim(),
+      region: rnRegion.trim() || (state.regions[0]?.name ?? 'Belirtilmedi'),
+      delivery: rnDelivery,
+      notes: rnNotes.trim(),
+      status: 'pending',
+      createdAt: nowStamp(),
+      decisionNote: '',
+      newSerial: '',
+    };
+
+    setState((prev) => ({
+      ...prev,
+      renewalRequests: [req, ...prev.renewalRequests],
+      auditLog: appendAudit(prev, 'Kimlik Portalı', `${ref} kimlik yenileme talebi oluşturuldu (${req.fullName}).`),
+    }));
+
+    setRnAckn('');
+    setRnFullName('');
+    setRnRegion('');
+    setRnNotes('');
+
+    setModalContent({
+      title: 'Kimlik Yenileme Talebi Oluşturuldu',
+      body: (
+        <View style={{ gap: 10, alignItems: 'center' }}>
+          <Ionicons name="card" size={42} color="#b91c1c" />
+          <Text style={styles.modalTextCenter}>
+            <Text style={styles.bold}>{req.fullName}</Text> adına kimlik yenileme isteğiniz kaydedildi.
+          </Text>
+          <View style={styles.refBox}>
+            <Text style={styles.refBoxLabel}>TALEP TAKİP KODUNUZ</Text>
+            <Text style={[styles.refBoxCode, { color: '#b91c1c' }]}>{ref}</Text>
+          </View>
+        </View>
+      ),
+    });
+    showToast(`Yenileme talebi alındı: ${ref}`, 'success');
+  }
+
+  // Lookup
+  function handleTrackLookup() {
+    const q = trackInput.trim().toUpperCase();
+    if (!q) return;
+
+    const cz = state.citizenshipApps.find(
+      (a) => a.ref.toUpperCase() === q || (a.assignedAckn && a.assignedAckn === q)
+    );
+    if (cz) {
+      const ct = cz.assignedAckn
+        ? state.citizens.find((c) => c.ackn === cz.assignedAckn)
+        : undefined;
+      setTrackResult({ kind: 'citizenship', cz, ct, query: q });
+      return;
+    }
+
+    const rn = state.renewalRequests.find((r) => r.ref.toUpperCase() === q);
+    if (rn) {
+      const ct = state.citizens.find((c) => c.ackn === rn.ackn);
+      setTrackResult({ kind: 'renewal', rn, ct, query: q });
+      return;
+    }
+
+    const ct = state.citizens.find((c) => c.ackn === q);
+    if (ct) {
+      setTrackResult({ kind: 'citizen', ct, query: q });
+      return;
+    }
+
+    setTrackResult({ kind: 'none', query: q });
+  }
+
+  // First-time Admin Setup
+  function handleCreateFirstAdmin() {
+    if (!setupDisplayName.trim() || !setupUsername.trim() || setupPassword.length < 4) {
+      showToast('Lütfen ad, kullanıcı adı ve en az 4 karakterli parola girin.', 'error');
+      return;
+    }
+    const admin: AdminAccount = {
+      id: generateId(),
+      username: setupUsername.trim(),
+      password: setupPassword,
+      displayName: setupDisplayName.trim(),
+      roleTitle: 'Kurucu Yönetici',
+      isSuperAdmin: true,
+    };
+    setState((prev) => ({
+      ...prev,
+      admins: [admin],
+      auditLog: appendAudit(prev, admin.displayName, 'İlk yetkili yönetici hesabı oluşturuldu.'),
+    }));
+    setCurrentUser(admin);
+    syncSettingsDraft(state);
+    setSetupDisplayName('');
+    setSetupUsername('');
+    setSetupPassword('');
+    showToast('Yetkili hesap oluşturuldu ve oturum açıldı.', 'success');
+  }
+
+  // Unified e-Alp Girişi (yetkili ise Ülke Yönetim Panelini, vatandaş ise Vatandaş Hesabını açar)
+  function handleEAlpLogin() {
+    const idInput = loginUsername.trim();
+    const passInput = loginPassword;
+
+    const acc = state.admins.find(
+      (a) => a.username === idInput && a.password === passInput
+    );
+    if (acc) {
+      setCurrentCitizen(null);
+      setCurrentUser(acc);
+      setLoginUsername('');
+      setLoginPassword('');
+      syncSettingsDraft(state);
+      setState((prev) => ({
+        ...prev,
+        auditLog: appendAudit(prev, acc.displayName, 'e-Alp girişi ile Ülke Yönetim Paneli açıldı.'),
+      }));
+      showToast(`Yetkili girişi doğrulandı: ${acc.displayName}`, 'success');
+      return;
+    }
+
+    const ct = state.citizens.find((c) => c.ackn === idInput);
+    if (ct) {
+      const hasOtp = Boolean(ct.oneTimePassword && ct.mustChangePassword);
+      const hasPerm = Boolean(ct.password);
+
+      if (hasOtp && passInput === ct.oneTimePassword) {
+        setCurrentUser(null);
+        setCurrentCitizen(ct);
+        setLoginUsername('');
+        setLoginPassword('');
+        showToast('Tek seferlik şifre doğrulandı. Lütfen yeni şifrenizi belirleyin.', 'info');
+        return;
+      }
+
+      if (hasPerm && passInput === ct.password) {
+        setCurrentUser(null);
+        setCurrentCitizen(ct);
+        setLoginUsername('');
+        setLoginPassword('');
+        showToast(`Hoş geldiniz, ${ct.fullName}`, 'success');
+        return;
+      }
+
+      if (!hasOtp && !hasPerm) {
+        showToast('Bu hesap için henüz şifre tanımlanmamış. Yetkiliden tek seferlik şifre alın.', 'error');
+        return;
+      }
+
+      showToast('Şifre veya tek seferlik şifre hatalı.', 'error');
+      return;
+    }
+
+    showToast('Bilgiler eşleşmedi. Yetkili hesabı veya kayıtlı kimlik numarası girin.', 'error');
+  }
+
+  // Admin issues a fresh 6-digit one-time password for a citizen
+  function handleIssueOneTimePassword(citizen: Citizen) {
+    if (!currentUser) return;
+    const otp = generateOneTimePassword();
+    setState((prev) => ({
+      ...prev,
+      citizens: prev.citizens.map((c) =>
+        c.ackn === citizen.ackn
+          ? { ...c, oneTimePassword: otp, mustChangePassword: true }
+          : c
+      ),
+      auditLog: appendAudit(
+        prev,
+        currentUser.displayName,
+        `${citizen.fullName} (${citizen.ackn}) için tek seferlik şifre oluşturuldu.`
+      ),
+    }));
+    setModalContent({
+      title: `Tek Seferlik Şifre • ${citizen.fullName}`,
+      body: (
+        <View style={{ gap: 10, alignItems: 'center' }}>
+          <Text style={styles.modalTextCenter}>
+            Bu şifreyi vatandaşa iletin. Vatandaş ilk girişte bu kodla oturum açıp kendi kalıcı şifresini belirleyecektir; ardından bu kod geçersiz olur.
+          </Text>
+          <View style={styles.refBox}>
+            <Text style={styles.refBoxLabel}>TEK SEFERLİK ŞİFRE</Text>
+            <Text style={styles.refBoxCode}>{otp}</Text>
+          </View>
+          <Text style={styles.mutedSmall}>Kimlik No: {citizen.ackn}</Text>
+        </View>
+      ),
+    });
+    showToast(`Tek seferlik şifre üretildi: ${otp}`, 'success');
+  }
+
+  // Citizen replaces their one-time password with a permanent password
+  function handleSetCitizenPassword() {
+    if (!currentCitizen) return;
+    if (newCitizenPassword.trim().length < 4) {
+      showToast('Yeni şifreniz en az 4 karakter olmalıdır.', 'error');
+      return;
+    }
+    const nextPass = newCitizenPassword.trim();
+    const updatedCitizen: Citizen = {
+      ...currentCitizen,
+      password: nextPass,
+      oneTimePassword: '',
+      mustChangePassword: false,
+    };
+    setState((prev) => ({
+      ...prev,
+      citizens: prev.citizens.map((c) =>
+        c.ackn === currentCitizen.ackn ? updatedCitizen : c
+      ),
+      auditLog: appendAudit(
+        prev,
+        currentCitizen.fullName,
+        `${currentCitizen.ackn} tek seferlik şifresini kalıcı şifreyle güncelledi.`
+      ),
+    }));
+    setCurrentCitizen(updatedCitizen);
+    setNewCitizenPassword('');
+    showToast('Kalıcı şifreniz kaydedildi. Tek seferlik şifre devre dışı bırakıldı.', 'success');
+  }
+
+  // Citizenship Decision
+  function decideCitizenship(ref: string, decision: 'approved' | 'rejected') {
+    if (!currentUser) return;
+    setState((prev) => {
+      const target = prev.citizenshipApps.find((a) => a.ref === ref);
+      if (!target || target.status !== 'pending') return prev;
+
+      if (decision === 'approved') {
+        const ackn = generateACKN(prev.citizens);
+        const serial = generateSerial();
+        const otp = generateOneTimePassword();
+        const citizen: Citizen = {
+          ackn,
+          fullName: target.fullName,
+          motherName: target.motherName,
+          fatherName: target.fatherName,
+          birthDate: target.birthDate,
+          birthPlace: target.birthPlace,
+          region: target.region,
+          serial,
+          issueDate: todayISO(),
+          expiryDate: addYearsISO(prev.settings.idValidityYears),
+          profession: target.profession || 'Vatandaş',
+          oneTimePassword: otp,
+          password: '',
+          mustChangePassword: true,
+        };
+        return {
+          ...prev,
+          citizens: [citizen, ...prev.citizens],
+          citizenshipApps: prev.citizenshipApps.map((a) =>
+            a.ref === ref
+              ? {
+                  ...a,
+                  status: 'approved',
+                  assignedAckn: ackn,
+                  decisionNote: `${currentUser.displayName} tarafından onaylandı. Kimlik No: ${ackn} • Tek Seferlik Şifre: ${otp}`,
+                }
+              : a
+          ),
+          settings: {
+            ...prev.settings,
+            budget: prev.settings.budget + Number(prev.settings.citizenshipFee || 0),
+          },
+          auditLog: appendAudit(
+            prev,
+            currentUser.displayName,
+            `${ref} (${target.fullName}) onaylandı. Atanan kimlik no: ${ackn} (Tek seferlik şifre verildi)`
+          ),
+        };
+      }
+
+      return {
+        ...prev,
+        citizenshipApps: prev.citizenshipApps.map((a) =>
+          a.ref === ref
+            ? {
+                ...a,
+                status: 'rejected',
+                decisionNote: `${currentUser.displayName} tarafından reddedildi.`,
+              }
+            : a
+        ),
+        auditLog: appendAudit(prev, currentUser.displayName, `${ref} (${target.fullName}) reddedildi.`),
+      };
+    });
+    showToast(
+      decision === 'approved' ? `${ref} onaylandı.` : `${ref} reddedildi.`,
+      decision === 'approved' ? 'success' : 'info'
+    );
+  }
+
+  // Renewal Decision
+  function decideRenewal(ref: string, decision: 'approved' | 'rejected') {
+    if (!currentUser) return;
+    setState((prev) => {
+      const target = prev.renewalRequests.find((r) => r.ref === ref);
+      if (!target || target.status !== 'pending') return prev;
+
+      if (decision === 'approved') {
+        const newSerial = generateSerial();
+        const issueDate = todayISO();
+        const expiryDate = addYearsISO(prev.settings.idValidityYears);
+        return {
+          ...prev,
+          citizens: prev.citizens.map((c) =>
+            c.ackn === target.ackn ? { ...c, serial: newSerial, issueDate, expiryDate } : c
+          ),
+          renewalRequests: prev.renewalRequests.map((r) =>
+            r.ref === ref
+              ? {
+                  ...r,
+                  status: 'approved',
+                  newSerial,
+                  decisionNote: `${currentUser.displayName} tarafından onaylandı. Yeni seri: ${newSerial}`,
+                }
+              : r
+          ),
+          auditLog: appendAudit(
+            prev,
+            currentUser.displayName,
+            `${ref} (${target.fullName}) kimlik yenileme onaylandı. Seri: ${newSerial}`
+          ),
+        };
+      }
+
+      return {
+        ...prev,
+        renewalRequests: prev.renewalRequests.map((r) =>
+          r.ref === ref
+            ? {
+                ...r,
+                status: 'rejected',
+                decisionNote: `${currentUser.displayName} tarafından reddedildi.`,
+              }
+            : r
+        ),
+        auditLog: appendAudit(prev, currentUser.displayName, `${ref} kimlik yenileme reddedildi.`),
+      };
+    });
+    showToast(
+      decision === 'approved' ? `${ref} onaylandı.` : `${ref} reddedildi.`,
+      decision === 'approved' ? 'success' : 'info'
+    );
+  }
+
+  // Save Country Settings
+  function handleSaveSettings() {
+    if (!currentUser) return;
+    const taxRate = Number(setTaxRate) || 0;
+    const citizenshipFee = Number(setFee) || 0;
+    const idValidityYears = Math.max(1, Number(setValidity) || 10);
+
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        countryName: setCountryName.trim() || 'Alp Özgür Cumhuriyeti',
+        governmentType: setGovType.trim() || 'Özgür Cumhuriyet',
+        capital: setCapital.trim(),
+        currencyName: setCurrencyName.trim(),
+        currencyCode: setCurrencyCode.trim().toUpperCase(),
+        motto: setMotto.trim(),
+        announcement: setAnnouncement.trim(),
+        taxRate,
+        citizenshipFee,
+        idValidityYears,
+      },
+      auditLog: appendAudit(prev, currentUser.displayName, 'Ülke temel ayarları güncellendi.'),
+    }));
+    showToast('Ülke ayarları kaydedildi.', 'success');
+  }
+
+  // Add / Remove Region
+  function handleAddRegion() {
+    if (!currentUser || !newRegionName.trim()) {
+      showToast('Lütfen bölge / eyalet adını girin.', 'error');
+      return;
+    }
+    const region = {
+      id: generateId(),
+      name: newRegionName.trim(),
+      center: newRegionCenter.trim(),
+    };
+    setState((prev) => ({
+      ...prev,
+      regions: [...prev.regions, region],
+      auditLog: appendAudit(prev, currentUser.displayName, `Yeni bölge eklendi: ${region.name}`),
+    }));
+    setNewRegionName('');
+    setNewRegionCenter('');
+    showToast(`Bölge eklendi: ${region.name}`, 'success');
+  }
+
+  function handleDeleteRegion(id: string, name: string) {
+    if (!currentUser) return;
+    setState((prev) => ({
+      ...prev,
+      regions: prev.regions.filter((r) => r.id !== id),
+      auditLog: appendAudit(prev, currentUser.displayName, `Bölge kaldırıldı: ${name}`),
+    }));
+    showToast(`Bölge kaldırıldı: ${name}`, 'info');
+  }
+
+  // Add / Remove Decree
+  function handlePublishDecree() {
+    if (!currentUser || !newDecreeTitle.trim() || !newDecreeSummary.trim()) {
+      showToast('Lütfen kararname başlığı ve içeriğini girin.', 'error');
+      return;
+    }
+    const id = `KRN-${new Date().getFullYear()}-${String(state.decrees.length + 1).padStart(2, '0')}`;
+    setState((prev) => ({
+      ...prev,
+      decrees: [
+        {
+          id,
+          title: newDecreeTitle.trim(),
+          summary: newDecreeSummary.trim(),
+          date: todayISO(),
+          author: currentUser.displayName,
+        },
+        ...prev.decrees,
+      ],
+      auditLog: appendAudit(prev, currentUser.displayName, `${id} sayılı kararname yayınlandı.`),
+    }));
+    setNewDecreeTitle('');
+    setNewDecreeSummary('');
+    showToast(`Kararname yayınlandı: ${id}`, 'success');
+  }
+
+  function handleDeleteDecree(id: string) {
+    if (!currentUser) return;
+    setState((prev) => ({
+      ...prev,
+      decrees: prev.decrees.filter((d) => d.id !== id),
+      auditLog: appendAudit(prev, currentUser.displayName, `${id} sayılı kararname kaldırıldı.`),
+    }));
+  }
+
+  // Add Extra Admin Account
+  function handleAddAdmin() {
+    if (!currentUser || !newAdminName.trim() || !newAdminUser.trim() || newAdminPass.length < 4) {
+      showToast('Lütfen ad, kullanıcı adı ve en az 4 karakterli parola girin.', 'error');
+      return;
+    }
+    if (state.admins.some((a) => a.username === newAdminUser.trim())) {
+      showToast('Bu kullanıcı adı zaten kayıtlı.', 'error');
+      return;
+    }
+    const acc: AdminAccount = {
+      id: generateId(),
+      username: newAdminUser.trim(),
+      password: newAdminPass,
+      displayName: newAdminName.trim(),
+      roleTitle: newAdminRole.trim() || 'Yetkili',
+      isSuperAdmin: false,
+    };
+    setState((prev) => ({
+      ...prev,
+      admins: [...prev.admins, acc],
+      auditLog: appendAudit(prev, currentUser.displayName, `Yeni yetkili hesap eklendi: ${acc.username}`),
+    }));
+    setNewAdminName('');
+    setNewAdminRole('');
+    setNewAdminUser('');
+    setNewAdminPass('');
+    showToast(`Yetkili eklendi: ${acc.displayName}`, 'success');
+  }
+
+  // Clear All Data
+  function handleResetAllData() {
+    const empty = createEmptyState();
+    setState(empty);
+    setCurrentUser(null);
+    setCurrentCitizen(null);
+    syncSettingsDraft(empty);
+    setTrackResult(null);
+    setView('home');
+    setModalContent(null);
+    showToast('Tüm veriler temizlendi.', 'info');
+  }
+
+  function renderStatusBadge(status: RequestStatus) {
+    const cfg =
+      status === 'approved'
+        ? { bg: '#dcfce7', text: '#166534', label: 'Onaylandı' }
+        : status === 'rejected'
+        ? { bg: '#fee2e2', text: '#991b1b', label: 'Reddedildi' }
+        : { bg: '#fef3c7', text: '#92400e', label: 'Beklemede' };
+    return (
+      <View style={[styles.statusBadge, { backgroundColor: cfg.bg }]}>
+        <Text style={[styles.statusBadgeText, { color: cfg.text }]}>{cfg.label}</Text>
+      </View>
+    );
+  }
+
+  if (!hydrated) {
+    return (
+      <SafeAreaView style={styles.loadingScreen}>
+        <ActivityIndicator size="large" color="#0c2340" />
+        <Text style={{ marginTop: 12, color: '#334155', fontWeight: '600' }}>Yükleniyor...</Text>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.root}>
+      <StatusBar style="light" />
+
+      {/* Top Official Header */}
+      <View style={styles.header}>
+        <View style={[styles.headerInner, isWide && styles.containerWide]}>
+          <Pressable onPress={() => setView('home')} style={styles.brandBtn}>
+            <View style={styles.brandIcon}>
+              <Ionicons name="shield-checkmark" size={20} color="#fbbf24" />
+            </View>
+            <View style={{ flexShrink: 1 }}>
+              <Text style={styles.brandTitle} numberOfLines={1}>
+                {state.settings.countryName}
+              </Text>
+              <Text style={styles.brandSubtitle} numberOfLines={1}>
+                {state.settings.governmentType}
+                {state.settings.motto ? ` • ${state.settings.motto}` : ''}
+              </Text>
+            </View>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setView('admin')}
+            style={[styles.adminHeaderBtn, view === 'admin' && styles.adminHeaderBtnActive]}
+          >
+            <Ionicons name="lock-closed" size={14} color="#0c2340" />
+            <Text style={styles.adminHeaderBtnText}>
+              {currentUser
+                ? 'Yönetim Paneli'
+                : currentCitizen
+                ? currentCitizen.fullName
+                : 'e-Alp Girişi'}
+            </Text>
+          </Pressable>
+        </View>
+
+        {/* Sub Navigation */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={[styles.navRow, isWide && styles.containerWide]}
+        >
+          {[
+            { id: 'home', label: 'Ana Sayfa', icon: 'home-outline' },
+            { id: 'citizenship', label: 'Vatandaşlık Kaydı', icon: 'person-add-outline' },
+            ...(currentUser || currentCitizen
+              ? [
+                  { id: 'renewal', label: 'Kimlik Yenileme', icon: 'card-outline' },
+                  { id: 'track', label: 'Başvuru Sorgulama', icon: 'search-outline' },
+                ]
+              : []),
+            { id: 'admin', label: 'e-Alp Girişi', icon: 'log-in-outline' },
+          ].map((item) => {
+            const active = view === item.id;
+            return (
+              <Pressable
+                key={item.id}
+                onPress={() => setView(item.id as AppView)}
+                style={[styles.navPill, active && styles.navPillActive]}
+              >
+                <Ionicons
+                  name={item.icon as keyof typeof Ionicons.glyphMap}
+                  size={15}
+                  color={active ? '#ffffff' : '#cbd5e1'}
+                />
+                <Text style={[styles.navPillText, active && styles.navPillTextActive]}>
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {/* Toast Banner */}
+      {banner && (
+        <View
+          style={[
+            styles.toast,
+            banner.type === 'success'
+              ? { backgroundColor: '#166534' }
+              : banner.type === 'error'
+              ? { backgroundColor: '#991b1b' }
+              : { backgroundColor: '#0c2340' },
+          ]}
+        >
+          <Text style={styles.toastText}>{banner.text}</Text>
+          <Pressable onPress={() => setBanner(null)}>
+            <Ionicons name="close" size={16} color="#fff" />
+          </Pressable>
+        </View>
+      )}
+
+      {/* Main Content */}
+      <ScrollView
+        style={styles.mainScroll}
+        contentContainerStyle={[styles.mainContent, isWide && styles.containerWide]}
+      >
+        {/* ==================== HOME ==================== */}
+        {view === 'home' && (
+          <View style={{ gap: 18 }}>
+            <View style={styles.heroCard}>
+              <Text style={styles.heroTag}>Resmi Dijital Hizmet Kapısı</Text>
+              <Text style={styles.heroTitle}>{state.settings.countryName}</Text>
+              <Text style={styles.heroDesc}>
+                Vatandaşlık kaydı, kimlik yenileme talebi ve başvuru sorgulama işlemlerini bu portal
+                üzerinden gerçekleştirebilirsiniz. Ülke bilgileri, bölgeler, para birimi ve kararnameler
+                Ülke Yönetimi panelinden dinamik olarak tanımlanır.
+              </Text>
+
+              <View style={[styles.statsGrid, isWide && { flexDirection: 'row' }]}>
+                <View style={styles.statBox}>
+                  <Text style={styles.statNumber}>{state.citizens.length}</Text>
+                  <Text style={styles.statLabel}>Kayıtlı Vatandaş</Text>
+                </View>
+                <View style={styles.statBox}>
+                  <Text style={styles.statNumber}>{pendingCzCount + pendingRnCount}</Text>
+                  <Text style={styles.statLabel}>Bekleyen İşlem</Text>
+                </View>
+                <View style={styles.statBox}>
+                  <Text style={styles.statNumber}>{state.regions.length}</Text>
+                  <Text style={styles.statLabel}>Tanımlı Bölge</Text>
+                </View>
+                <View style={styles.statBox}>
+                  <Text style={styles.statNumber} numberOfLines={1}>
+                    {state.settings.capital || 'Tanımlanmadı'}
+                  </Text>
+                  <Text style={styles.statLabel}>Başkent</Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Announcement */}
+            <View style={styles.card}>
+              <View style={styles.cardTitleRow}>
+                <Ionicons name="megaphone-outline" size={18} color="#b45309" />
+                <Text style={styles.cardTitle}>Resmi Duyuru</Text>
+              </View>
+              <Text style={styles.bodyText}>
+                {state.settings.announcement ||
+                  'Henüz yayınlanmış bir resmi duyuru yok. Yetkili hesabıyla Ülke Yönetimi panelinden ekleyebilirsiniz.'}
+              </Text>
+            </View>
+
+            {/* Quick Service Cards */}
+            <View style={[styles.gridRow, isWide && styles.gridRowWide]}>
+              <Pressable onPress={() => setView('citizenship')} style={styles.serviceCard}>
+                <View style={[styles.serviceIcon, { backgroundColor: '#eff6ff' }]}>
+                  <Ionicons name="person-add" size={22} color="#0c2340" />
+                </View>
+                <Text style={styles.serviceTitle}>Vatandaşlık Kaydı</Text>
+                <Text style={styles.serviceDesc}>
+                  Yeni vatandaşlık başvurusu oluşturun ve takip kodu alın.
+                </Text>
+              </Pressable>
+
+              {(currentUser || currentCitizen) && (
+                <>
+                  <Pressable onPress={() => setView('renewal')} style={styles.serviceCard}>
+                    <View style={[styles.serviceIcon, { backgroundColor: '#fef2f2' }]}>
+                      <Ionicons name="card" size={22} color="#b91c1c" />
+                    </View>
+                    <Text style={styles.serviceTitle}>Kimlik Yenileme İsteği</Text>
+                    <Text style={styles.serviceDesc}>
+                      Kimlik yenileme talebinizi oluşturun ve durumunu takip edin.
+                    </Text>
+                  </Pressable>
+
+                  <Pressable onPress={() => setView('track')} style={styles.serviceCard}>
+                    <View style={[styles.serviceIcon, { backgroundColor: '#f0fdf4' }]}>
+                      <Ionicons name="search" size={22} color="#166534" />
+                    </View>
+                    <Text style={styles.serviceTitle}>Başvuru Sorgulama</Text>
+                    <Text style={styles.serviceDesc}>
+                      Takip kodunuz veya 11 haneli kimlik numaranızla durumunuzu öğrenin.
+                    </Text>
+                  </Pressable>
+                </>
+              )}
+
+              <Pressable
+                onPress={() => setView('admin')}
+                style={[styles.serviceCard, { backgroundColor: '#0c2340', borderColor: '#0c2340' }]}
+              >
+                <View style={[styles.serviceIcon, { backgroundColor: 'rgba(255,255,255,0.14)' }]}>
+                  <Ionicons name="log-in" size={22} color="#fbbf24" />
+                </View>
+                <Text style={[styles.serviceTitle, { color: '#fff' }]}>e-Alp Girişi</Text>
+                <Text style={[styles.serviceDesc, { color: '#cbd5e1' }]}>
+                  Yetkili hesapla giriş yapıldığında Ülke Yönetim Paneli otomatik açılır.
+                </Text>
+              </Pressable>
+            </View>
+
+            {/* Regions & Decrees */}
+            <View style={[styles.gridRow, isWide && styles.gridRowWide]}>
+              <View style={[styles.card, { flex: 1 }]}>
+                <Text style={styles.cardTitle}>Tanımlı Bölgeler / Eyaletler</Text>
+                {state.regions.length === 0 ? (
+                  <Text style={styles.emptyHint}>
+                    Henüz bölge eklenmemiş. Ülke Yönetimi &gt; Ülke Ayarları sekmesinden ekleyebilirsiniz.
+                  </Text>
+                ) : (
+                  <View style={{ gap: 8, marginTop: 10 }}>
+                    {state.regions.map((r) => (
+                      <View key={r.id} style={styles.listItem}>
+                        <View>
+                          <Text style={styles.listItemTitle}>{r.name}</Text>
+                          {!!r.center && <Text style={styles.listItemSub}>Merkez: {r.center}</Text>}
+                        </View>
+                        <Text style={styles.pillInfo}>
+                          {state.citizens.filter((c) => c.region === r.name).length} kişi
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+
+              <View style={[styles.card, { flex: 1 }]}>
+                <Text style={styles.cardTitle}>Son Resmi Kararnameler</Text>
+                {state.decrees.length === 0 ? (
+                  <Text style={styles.emptyHint}>Henüz yayınlanmış bir kararname bulunmamaktadır.</Text>
+                ) : (
+                  <View style={{ gap: 8, marginTop: 10 }}>
+                    {state.decrees.slice(0, 5).map((d) => (
+                      <View key={d.id} style={styles.listItemCol}>
+                        <View style={styles.rowBetween}>
+                          <Text style={styles.codeTag}>{d.id}</Text>
+                          <Text style={styles.listItemSub}>{d.date}</Text>
+                        </View>
+                        <Text style={styles.listItemTitle}>{d.title}</Text>
+                        <Text style={styles.listItemSub}>{d.summary}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+            </View>
+          </View>
+        )}
+
+        {/* ==================== CITIZENSHIP ==================== */}
+        {view === 'citizenship' && (
+          <View style={styles.card}>
+            <Text style={styles.pageHeading}>Vatandaşlık Kayıt Başvurusu</Text>
+            <Text style={styles.pageSub}>
+              {state.settings.citizenshipFee > 0
+                ? `Başvuru harcı: ${state.settings.citizenshipFee} ${currencyLabel}`
+                : 'Başvuru harcı henüz tanımlanmadı.'}
+            </Text>
+
+            <View style={styles.formStack}>
+              <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                <View style={styles.fieldCol}>
+                  <Text style={styles.label}>Ad *</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={czFirstName}
+                    onChangeText={setCzFirstName}
+                    placeholder="Adınız"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+                <View style={styles.fieldCol}>
+                  <Text style={styles.label}>Soyad *</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={czLastName}
+                    onChangeText={setCzLastName}
+                    placeholder="Soyadınız"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+              </View>
+
+              <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                <View style={styles.fieldCol}>
+                  <Text style={styles.label}>Doğum Tarihi * (YYYY-AA-GG)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={czBirthDate}
+                    onChangeText={setCzBirthDate}
+                    placeholder="YYYY-AA-GG"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+                <View style={styles.fieldCol}>
+                  <Text style={styles.label}>Doğum Yeri</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={czBirthPlace}
+                    onChangeText={setCzBirthPlace}
+                    placeholder="Şehir / Ülke"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+              </View>
+
+              <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                <View style={styles.fieldCol}>
+                  <Text style={styles.label}>Anne Adı</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={czMotherName}
+                    onChangeText={setCzMotherName}
+                    placeholder="Anne adı"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+                <View style={styles.fieldCol}>
+                  <Text style={styles.label}>Baba Adı</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={czFatherName}
+                    onChangeText={setCzFatherName}
+                    placeholder="Baba adı"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+              </View>
+
+              <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                <View style={styles.fieldCol}>
+                  <Text style={styles.label}>E-posta *</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={czEmail}
+                    onChangeText={setCzEmail}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    placeholder="eposta@adresiniz"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+                <View style={styles.fieldCol}>
+                  <Text style={styles.label}>Meslek</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={czProfession}
+                    onChangeText={setCzProfession}
+                    placeholder="Mesleğiniz"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+              </View>
+
+              <View>
+                <Text style={styles.label}>Bölge / Eyalet</Text>
+                {state.regions.length > 0 ? (
+                  <View style={styles.chipWrap}>
+                    {state.regions.map((r) => {
+                      const active = czRegion === r.name;
+                      return (
+                        <Pressable
+                          key={r.id}
+                          onPress={() => setCzRegion(r.name)}
+                          style={[styles.chip, active && styles.chipActive]}
+                        >
+                          <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                            {r.name}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : (
+                  <TextInput
+                    style={styles.input}
+                    value={czRegion}
+                    onChangeText={setCzRegion}
+                    placeholder="Bölge / eyalet adı (veya önce yönetim panelinden ekleyin)"
+                    placeholderTextColor="#94a3b8"
+                  />
+                )}
+              </View>
+
+              <View>
+                <Text style={styles.label}>Başvuru Gerekçesi ve Beyan *</Text>
+                <TextInput
+                  style={[styles.input, styles.textarea]}
+                  value={czStatement}
+                  onChangeText={setCzStatement}
+                  multiline
+                  numberOfLines={3}
+                  placeholder="Kısa gerekçenizi yazın..."
+                  placeholderTextColor="#94a3b8"
+                />
+              </View>
+
+              <Pressable onPress={handleCitizenshipSubmit} style={styles.primaryBtn}>
+                <Ionicons name="send" size={16} color="#fff" />
+                <Text style={styles.primaryBtnText}>Başvuruyu Gönder</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
+        {/* ==================== ID RENEWAL ==================== */}
+        {view === 'renewal' && (
+          <View style={[styles.gridRow, isWide && { flexDirection: 'row', alignItems: 'flex-start' }]}>
+            <View style={[styles.card, { flex: 1.3 }]}>
+              <Text style={styles.pageHeading}>Kimlik Yenileme İsteği</Text>
+              <Text style={styles.pageSub}>
+                Onaylanan yenileme taleplerinde yeni seri no ve {state.settings.idValidityYears} yıl geçerlilik atanır.
+              </Text>
+
+              <View style={styles.formStack}>
+                <View>
+                  <Text style={styles.label}>Kimlik Numarası (11 Hane) *</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={rnAckn}
+                    onChangeText={setRnAckn}
+                    keyboardType="numeric"
+                    maxLength={11}
+                    placeholder="11 haneli kimlik numarası"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+
+                <View>
+                  <Text style={styles.label}>Ad Soyad *</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={rnFullName}
+                    onChangeText={setRnFullName}
+                    placeholder="Kimlik üzerindeki ad soyad"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+
+                <View>
+                  <Text style={styles.label}>Bağlı Olduğu Bölge / Eyalet</Text>
+                  {state.regions.length > 0 ? (
+                    <View style={styles.chipWrap}>
+                      {state.regions.map((r) => {
+                        const active = rnRegion === r.name;
+                        return (
+                          <Pressable
+                            key={r.id}
+                            onPress={() => setRnRegion(r.name)}
+                            style={[styles.chip, active && styles.chipActive]}
+                          >
+                            <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                              {r.name}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ) : (
+                    <TextInput
+                      style={styles.input}
+                      value={rnRegion}
+                      onChangeText={setRnRegion}
+                      placeholder="Bölge / eyalet adı"
+                      placeholderTextColor="#94a3b8"
+                    />
+                  )}
+                </View>
+
+                <View>
+                  <Text style={styles.label}>Teslimat Tercihi</Text>
+                  <View style={styles.chipWrap}>
+                    {DELIVERY_OPTIONS.map((opt) => {
+                      const active = rnDelivery === opt;
+                      return (
+                        <Pressable
+                          key={opt}
+                          onPress={() => setRnDelivery(opt)}
+                          style={[styles.chip, active && styles.chipActive]}
+                        >
+                          <Text style={[styles.chipText, active && styles.chipTextActive]}>{opt}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View>
+                  <Text style={styles.label}>Ek Not</Text>
+                  <TextInput
+                    style={[styles.input, styles.textarea]}
+                    value={rnNotes}
+                    onChangeText={setRnNotes}
+                    multiline
+                    placeholder="İsteğe bağlı açıklama..."
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+
+                <Pressable
+                  onPress={handleRenewalSubmit}
+                  style={[styles.primaryBtn, { backgroundColor: '#b91c1c' }]}
+                >
+                  <Ionicons name="refresh" size={16} color="#fff" />
+                  <Text style={styles.primaryBtnText}>Yenileme Talebi Gönder</Text>
+                </Pressable>
+              </View>
+            </View>
+
+
+          </View>
+        )}
+
+        {/* ==================== TRACK ==================== */}
+        {view === 'track' && (
+          <View style={{ gap: 16 }}>
+            <View style={styles.card}>
+              <Text style={styles.pageHeading}>Başvuru ve Kimlik Sorgulama</Text>
+              <Text style={styles.pageSub}>
+                Vatandaşlık takip kodu, kimlik yenileme kodu veya 11 haneli kimlik numaranızı girin.
+              </Text>
+              <View style={[styles.fieldRow, { flexDirection: 'row', marginTop: 12 }]}>
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  value={trackInput}
+                  onChangeText={setTrackInput}
+                  autoCapitalize="characters"
+                  placeholder="ALP-YYYY-XXXX, KY-YYYY-XXXX veya 11 haneli no"
+                  placeholderTextColor="#94a3b8"
+                />
+                <Pressable onPress={handleTrackLookup} style={styles.inlineBtn}>
+                  <Ionicons name="search" size={16} color="#fff" />
+                  <Text style={styles.primaryBtnText}>Sorgula</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            {trackResult?.kind === 'none' && (
+              <View style={[styles.card, { backgroundColor: '#fef2f2', borderColor: '#fecaca' }]}>
+                <Text style={{ color: '#991b1b', fontWeight: '600' }}>
+                  "{trackResult.query}" ile eşleşen bir kayıt bulunamadı.
+                </Text>
+              </View>
+            )}
+
+            {trackResult?.kind === 'citizenship' && trackResult.cz && (
+              <View style={[styles.card, { gap: 12 }]}>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.codeTitle}>{trackResult.cz.ref}</Text>
+                  {renderStatusBadge(trackResult.cz.status)}
+                </View>
+                <Text style={styles.bodyText}>
+                  <Text style={styles.bold}>{trackResult.cz.fullName}</Text> • {trackResult.cz.region}
+                </Text>
+                {!!trackResult.cz.decisionNote && (
+                  <Text style={styles.noteBox}>{trackResult.cz.decisionNote}</Text>
+                )}
+                {trackResult.ct && (
+                  <View style={styles.listItemCol}>
+                    <Text style={styles.listItemTitle}>Kayıtlı Kimlik Bilgileri</Text>
+                    <Text style={styles.bodyTextSmall}>Kimlik No: {trackResult.ct.ackn}</Text>
+                    <Text style={styles.bodyTextSmall}>Seri No: {trackResult.ct.serial}</Text>
+                    <Text style={styles.bodyTextSmall}>Düzenleme / Geçerlilik: {trackResult.ct.issueDate} — {trackResult.ct.expiryDate}</Text>
+                  </View>
+                )}
+              </View>
+            )}
+
+            {trackResult?.kind === 'renewal' && trackResult.rn && (
+              <View style={[styles.card, { gap: 12 }]}>
+                <View style={styles.rowBetween}>
+                  <Text style={[styles.codeTitle, { color: '#b91c1c' }]}>{trackResult.rn.ref}</Text>
+                  {renderStatusBadge(trackResult.rn.status)}
+                </View>
+                <Text style={styles.bodyText}>
+                  <Text style={styles.bold}>{trackResult.rn.fullName}</Text> • {trackResult.rn.delivery}
+                </Text>
+                {!!trackResult.rn.decisionNote && (
+                  <Text style={styles.noteBox}>{trackResult.rn.decisionNote}</Text>
+                )}
+                {trackResult.rn.status === 'approved' && trackResult.ct && (
+                  <View style={styles.listItemCol}>
+                    <Text style={styles.listItemTitle}>Güncel Kimlik Kaydı</Text>
+                    <Text style={styles.bodyTextSmall}>Kimlik No: {trackResult.ct.ackn}</Text>
+                    <Text style={styles.bodyTextSmall}>Yeni Seri No: {trackResult.ct.serial}</Text>
+                    <Text style={styles.bodyTextSmall}>Son Geçerlilik: {trackResult.ct.expiryDate}</Text>
+                  </View>
+                )}
+              </View>
+            )}
+
+            {trackResult?.kind === 'citizen' && trackResult.ct && (
+              <View style={[styles.card, { gap: 6 }]}>
+                <Text style={styles.cardTitle}>Aktif Vatandaş Kaydı</Text>
+                <Text style={styles.bodyText}><Text style={styles.bold}>{trackResult.ct.fullName}</Text> ({trackResult.ct.ackn})</Text>
+                <Text style={styles.bodyTextSmall}>Bölge / Eyalet: {trackResult.ct.region}</Text>
+                <Text style={styles.bodyTextSmall}>Seri No: {trackResult.ct.serial}</Text>
+                <Text style={styles.bodyTextSmall}>Düzenleme: {trackResult.ct.issueDate} • Son Geçerlilik: {trackResult.ct.expiryDate}</Text>
+              </View>
+            )}
+          </View>
+        )}
+
+        {/* ==================== e-ALP GİRİŞİ / HESAP ==================== */}
+        {view === 'admin' && !currentUser && currentCitizen && (
+          <View style={[styles.card, { gap: 14 }]}>
+            <View style={styles.rowBetween}>
+              <View>
+                <Text style={styles.pageHeading}>e-Alp Vatandaş Hesabı</Text>
+                <Text style={styles.pageSub}>
+                  {currentCitizen.fullName} • {currentCitizen.ackn}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => {
+                  setCurrentCitizen(null);
+                  setView('home');
+                  showToast('Oturum kapatıldı.', 'info');
+                }}
+                style={[styles.secondaryBtn, { borderColor: '#fecaca', backgroundColor: '#fef2f2' }]}
+              >
+                <Text style={[styles.secondaryBtnText, { color: '#991b1b' }]}>Çıkış Yap</Text>
+              </Pressable>
+            </View>
+            <View style={styles.listItemCol}>
+              <Text style={styles.listItemTitle}>Kayıtlı Kimlik Bilgileri</Text>
+              <Text style={styles.bodyTextSmall}>Anne / Baba Adı: {currentCitizen.motherName || '—'} / {currentCitizen.fatherName || '—'}</Text>
+              <Text style={styles.bodyTextSmall}>Bölge / Eyalet: {currentCitizen.region}</Text>
+              <Text style={styles.bodyTextSmall}>Seri No: {currentCitizen.serial}</Text>
+              <Text style={styles.bodyTextSmall}>
+                Düzenleme: {currentCitizen.issueDate} • Son Geçerlilik: {currentCitizen.expiryDate}
+              </Text>
+            </View>
+            {currentCitizen.mustChangePassword && (
+              <View style={[styles.listItemCol, { backgroundColor: '#fffbeb', borderColor: '#fde68a', gap: 8 }]}>
+                <Text style={[styles.listItemTitle, { color: '#92400e' }]}>
+                  Kalıcı Şifre Belirleyin
+                </Text>
+                <Text style={styles.bodyTextSmall}>
+                  Tek seferlik şifreyle giriş yaptınız. Devam etmek için yeni bir kalıcı şifre belirleyin; tek seferlik şifre iptal edilecektir.
+                </Text>
+                <TextInput
+                  style={styles.input}
+                  value={newCitizenPassword}
+                  onChangeText={setNewCitizenPassword}
+                  secureTextEntry
+                  placeholder="Yeni şifreniz (en az 4 karakter)"
+                  placeholderTextColor="#94a3b8"
+                />
+                <Pressable onPress={handleSetCitizenPassword} style={styles.primaryBtn}>
+                  <Text style={styles.primaryBtnText}>Kalıcı Şifreyi Kaydet</Text>
+                </Pressable>
+              </View>
+            )}
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Pressable onPress={() => setView('renewal')} style={[styles.primaryBtn, { flex: 1, backgroundColor: '#b91c1c' }]}>
+                <Text style={styles.primaryBtnText}>Kimlik Yenileme İsteği</Text>
+              </Pressable>
+              <Pressable onPress={() => setView('track')} style={[styles.secondaryBtn, { justifyContent: 'center' }]}>
+                <Text style={styles.secondaryBtnText}>Başvuru Sorgula</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
+        {view === 'admin' && !currentUser && !currentCitizen && (
+          <View style={[styles.card, { maxWidth: 460, width: '100%', alignSelf: 'center' }]}>
+            {state.admins.length === 0 ? (
+              <View style={styles.formStack}>
+                <View style={{ alignItems: 'center', marginBottom: 4 }}>
+                  <Ionicons name="shield-checkmark" size={38} color="#0c2340" />
+                  <Text style={[styles.pageHeading, { textAlign: 'center', marginTop: 8 }]}>
+                    İlk Yetkili Hesap Kurulumu
+                  </Text>
+                  <Text style={[styles.pageSub, { textAlign: 'center' }]}>
+                    Sistemde hazır şifre veya hayali yönetici yoktur. Kurucu yetkili hesabınızı
+                    oluşturarak başlayın.
+                  </Text>
+                </View>
+
+                <View>
+                  <Text style={styles.label}>Yetkili Adı / Kurum Unvanı *</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={setupDisplayName}
+                    onChangeText={setSetupDisplayName}
+                    placeholder="Örn: Cumhurbaşkanlığı"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+                <View>
+                  <Text style={styles.label}>Kullanıcı Adı *</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={setupUsername}
+                    onChangeText={setSetupUsername}
+                    autoCapitalize="none"
+                    placeholder="Kullanıcı adı"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+                <View>
+                  <Text style={styles.label}>Parola * (en az 4 karakter)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={setupPassword}
+                    onChangeText={setSetupPassword}
+                    secureTextEntry
+                    placeholder="Parola belirleyin"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+
+                <Pressable onPress={handleCreateFirstAdmin} style={styles.primaryBtn}>
+                  <Ionicons name="person-add" size={16} color="#fff" />
+                  <Text style={styles.primaryBtnText}>Yönetici Hesabını Oluştur ve Gir</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View style={styles.formStack}>
+                <View style={{ alignItems: 'center', marginBottom: 4 }}>
+                  <Ionicons name="lock-closed" size={36} color="#0c2340" />
+                  <Text style={[styles.pageHeading, { textAlign: 'center', marginTop: 8 }]}>
+                    e-Alp Girişi
+                  </Text>
+                  <Text style={[styles.pageSub, { textAlign: 'center' }]}>
+                    Yetkili hesapla giriş yaptığınızda Ülke Yönetim Paneli otomatik açılır. Vatandaşlar 11 haneli kimlik numarasıyla girebilir.
+                  </Text>
+                </View>
+
+                <View>
+                  <Text style={styles.label}>Kullanıcı Adı veya Kimlik No</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={loginUsername}
+                    onChangeText={setLoginUsername}
+                    autoCapitalize="none"
+                    placeholder="Kullanıcı adı veya 11 haneli no"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+                <View>
+                  <Text style={styles.label}>Parola (Yetkili hesaplar için)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={loginPassword}
+                    onChangeText={setLoginPassword}
+                    secureTextEntry
+                    placeholder="Parolanız"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+                <Pressable onPress={handleEAlpLogin} style={styles.primaryBtn}>
+                  <Ionicons name="log-in" size={16} color="#fff" />
+                  <Text style={styles.primaryBtnText}>e-Alp Girişi Yap</Text>
+                </Pressable>
+              </View>
+            )}
+          </View>
+        )}
+
+        {view === 'admin' && currentUser && (
+          <View style={{ gap: 16 }}>
+            {/* Admin Top Bar */}
+            <View style={[styles.card, styles.rowBetween, { flexWrap: 'wrap', gap: 10 }]}>
+              <View>
+                <Text style={styles.pageHeading}>Ülke Yönetimi</Text>
+                <Text style={styles.pageSub}>
+                  {currentUser.displayName} • {currentUser.roleTitle}
+                </Text>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Pressable
+                  onPress={() =>
+                    setModalContent({
+                      title: 'Tüm Verileri Temizle',
+                      body: (
+                        <View style={{ gap: 12 }}>
+                          <Text style={styles.bodyText}>
+                            Tüm ülke ayarları, bölgeler, vatandaşlar, başvurular, kararnameler ve yetkili
+                            hesaplar sıfırlanacaktır. Emin misiniz?
+                          </Text>
+                          <Pressable
+                            onPress={handleResetAllData}
+                            style={[styles.primaryBtn, { backgroundColor: '#b91c1c' }]}
+                          >
+                            <Text style={styles.primaryBtnText}>Evet, Her Şeyi Temizle</Text>
+                          </Pressable>
+                        </View>
+                      ),
+                    })
+                  }
+                  style={styles.secondaryBtn}
+                >
+                  <Text style={styles.secondaryBtnText}>Temizle</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    setCurrentUser(null);
+                    setView('home');
+                    showToast('Oturum kapatıldı.', 'info');
+                  }}
+                  style={[styles.secondaryBtn, { borderColor: '#fecaca', backgroundColor: '#fef2f2' }]}
+                >
+                  <Text style={[styles.secondaryBtnText, { color: '#991b1b' }]}>Çıkış Yap</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            {/* Admin Tabs */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {[
+                { id: 'overview', label: 'Genel Bakış' },
+                { id: 'citizenship', label: `Vatandaşlık (${pendingCzCount})` },
+                { id: 'renewals', label: `Kimlik Yenileme (${pendingRnCount})` },
+                { id: 'registry', label: `Nüfus Kütüğü (${state.citizens.length})` },
+                { id: 'settings', label: 'Ülke Ayarları' },
+              ].map((t) => {
+                const active = adminTab === t.id;
+                return (
+                  <Pressable
+                    key={t.id}
+                    onPress={() => setAdminTab(t.id as AdminTab)}
+                    style={[styles.chip, active && styles.chipActive]}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{t.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            {/* Overview Tab */}
+            {adminTab === 'overview' && (
+              <View style={{ gap: 16 }}>
+                <View style={[styles.gridRow, isWide && styles.gridRowWide]}>
+                  <View style={[styles.card, { flex: 1 }]}>
+                    <Text style={styles.kpiLabel}>Toplam Vatandaş</Text>
+                    <Text style={styles.kpiValue}>{state.citizens.length}</Text>
+                  </View>
+                  <View style={[styles.card, { flex: 1 }]}>
+                    <Text style={styles.kpiLabel}>Bekleyen Vatandaşlık</Text>
+                    <Text style={styles.kpiValue}>{pendingCzCount}</Text>
+                  </View>
+                  <View style={[styles.card, { flex: 1 }]}>
+                    <Text style={styles.kpiLabel}>Bekleyen Yenileme</Text>
+                    <Text style={styles.kpiValue}>{pendingRnCount}</Text>
+                  </View>
+                  <View style={[styles.card, { flex: 1 }]}>
+                    <Text style={styles.kpiLabel}>Hazine</Text>
+                    <Text style={styles.kpiValue}>
+                      {state.settings.budget} {currencyLabel}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>İşlem Günlüğü</Text>
+                  {state.auditLog.length === 0 ? (
+                    <Text style={styles.emptyHint}>Henüz işlem kaydı bulunmamaktadır.</Text>
+                  ) : (
+                    <View style={{ gap: 8, marginTop: 10 }}>
+                      {state.auditLog.slice(0, 15).map((log) => (
+                        <View key={log.id} style={styles.listItemCol}>
+                          <View style={styles.rowBetween}>
+                            <Text style={styles.listItemTitle}>{log.actor}</Text>
+                            <Text style={styles.listItemSub}>{log.time}</Text>
+                          </View>
+                          <Text style={styles.listItemSub}>{log.text}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              </View>
+            )}
+
+            {/* Citizenship Queue Tab */}
+            {adminTab === 'citizenship' && (
+              <View style={[styles.card, { gap: 12 }]}>
+                <View style={styles.chipWrap}>
+                  {(['all', 'pending', 'approved', 'rejected'] as const).map((f) => (
+                    <Pressable
+                      key={f}
+                      onPress={() => setCzFilter(f)}
+                      style={[styles.chip, czFilter === f && styles.chipActive]}
+                    >
+                      <Text style={[styles.chipText, czFilter === f && styles.chipTextActive]}>
+                        {f === 'all'
+                          ? 'Tümü'
+                          : f === 'pending'
+                          ? 'Beklemede'
+                          : f === 'approved'
+                          ? 'Onaylandı'
+                          : 'Reddedildi'}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                {state.citizenshipApps.filter((a) => czFilter === 'all' || a.status === czFilter)
+                  .length === 0 ? (
+                  <Text style={styles.emptyHint}>Bu filtrede vatandaşlık başvurusu yok.</Text>
+                ) : (
+                  state.citizenshipApps
+                    .filter((a) => czFilter === 'all' || a.status === czFilter)
+                    .map((a) => (
+                      <View key={a.ref} style={styles.listItemCol}>
+                        <View style={styles.rowBetween}>
+                          <Text style={styles.codeTag}>{a.ref}</Text>
+                          {renderStatusBadge(a.status)}
+                        </View>
+                        <Text style={styles.listItemTitle}>{a.fullName}</Text>
+                        <Text style={styles.listItemSub}>
+                          {a.region} • {a.createdAt}
+                        </Text>
+                        <Text style={styles.bodyTextSmall}>{a.statement}</Text>
+                        {a.status === 'pending' && (
+                          <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                            <Pressable
+                              onPress={() => decideCitizenship(a.ref, 'approved')}
+                              style={[styles.smallBtn, { backgroundColor: '#166534' }]}
+                            >
+                              <Text style={styles.smallBtnText}>Onayla</Text>
+                            </Pressable>
+                            <Pressable
+                              onPress={() => decideCitizenship(a.ref, 'rejected')}
+                              style={[styles.smallBtn, { backgroundColor: '#b91c1c' }]}
+                            >
+                              <Text style={styles.smallBtnText}>Reddet</Text>
+                            </Pressable>
+                          </View>
+                        )}
+                      </View>
+                    ))
+                )}
+              </View>
+            )}
+
+            {/* Renewal Queue Tab */}
+            {adminTab === 'renewals' && (
+              <View style={[styles.card, { gap: 12 }]}>
+                <View style={styles.chipWrap}>
+                  {(['all', 'pending', 'approved', 'rejected'] as const).map((f) => (
+                    <Pressable
+                      key={f}
+                      onPress={() => setRnFilter(f)}
+                      style={[styles.chip, rnFilter === f && styles.chipActive]}
+                    >
+                      <Text style={[styles.chipText, rnFilter === f && styles.chipTextActive]}>
+                        {f === 'all'
+                          ? 'Tümü'
+                          : f === 'pending'
+                          ? 'Beklemede'
+                          : f === 'approved'
+                          ? 'Onaylandı'
+                          : 'Reddedildi'}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                {state.renewalRequests.filter((r) => rnFilter === 'all' || r.status === rnFilter)
+                  .length === 0 ? (
+                  <Text style={styles.emptyHint}>Bu filtrede kimlik yenileme talebi yok.</Text>
+                ) : (
+                  state.renewalRequests
+                    .filter((r) => rnFilter === 'all' || r.status === rnFilter)
+                    .map((r) => (
+                      <View key={r.ref} style={styles.listItemCol}>
+                        <View style={styles.rowBetween}>
+                          <Text style={[styles.codeTag, { color: '#b91c1c', backgroundColor: '#fef2f2' }]}>
+                            {r.ref}
+                          </Text>
+                          {renderStatusBadge(r.status)}
+                        </View>
+                        <Text style={styles.listItemTitle}>
+                          {r.fullName} ({r.ackn})
+                        </Text>
+                        <Text style={styles.listItemSub}>
+                          {r.delivery} • {r.createdAt}
+                        </Text>
+                        {r.status === 'pending' && (
+                          <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                            <Pressable
+                              onPress={() => decideRenewal(r.ref, 'approved')}
+                              style={[styles.smallBtn, { backgroundColor: '#166534' }]}
+                            >
+                              <Text style={styles.smallBtnText}>Onayla</Text>
+                            </Pressable>
+                            <Pressable
+                              onPress={() => decideRenewal(r.ref, 'rejected')}
+                              style={[styles.smallBtn, { backgroundColor: '#b91c1c' }]}
+                            >
+                              <Text style={styles.smallBtnText}>Reddet</Text>
+                            </Pressable>
+                          </View>
+                        )}
+                      </View>
+                    ))
+                )}
+              </View>
+            )}
+
+            {/* Registry Tab */}
+            {adminTab === 'registry' && (
+              <View style={[styles.card, { gap: 12 }]}>
+                <TextInput
+                  style={styles.input}
+                  value={registrySearch}
+                  onChangeText={setRegistrySearch}
+                  placeholder="Ad, kimlik no veya bölge ara..."
+                  placeholderTextColor="#94a3b8"
+                />
+                {state.citizens.filter((c) =>
+                  `${c.ackn} ${c.fullName} ${c.region}`
+                    .toLowerCase()
+                    .includes(registrySearch.trim().toLowerCase())
+                ).length === 0 ? (
+                  <Text style={styles.emptyHint}>Kayıtlı vatandaş bulunmuyor.</Text>
+                ) : (
+                  state.citizens
+                    .filter((c) =>
+                      `${c.ackn} ${c.fullName} ${c.region}`
+                        .toLowerCase()
+                        .includes(registrySearch.trim().toLowerCase())
+                    )
+                    .map((c) => (
+                      <View key={c.ackn} style={styles.listItem}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.listItemTitle}>{c.fullName}</Text>
+                          <Text style={styles.listItemSub}>
+                            {c.ackn} • {c.region} • {c.serial}
+                          </Text>
+                        </View>
+                        <View style={{ flexDirection: 'row', gap: 6 }}>
+                          <Pressable
+                            onPress={() => handleIssueOneTimePassword(c)}
+                            style={[styles.secondaryBtn, { backgroundColor: '#fffbeb', borderColor: '#fcd34d' }]}
+                          >
+                            <Text style={[styles.secondaryBtnText, { color: '#92400e' }]}>Şifre Ver</Text>
+                          </Pressable>
+                          <Pressable
+                            onPress={() =>
+                              setModalContent({
+                                title: `Vatandaş Detayı • ${c.fullName}`,
+                                body: (
+                                  <View style={{ gap: 6 }}>
+                                    <Text style={styles.bodyText}><Text style={styles.bold}>Kimlik No:</Text> {c.ackn}</Text>
+                                    <Text style={styles.bodyText}><Text style={styles.bold}>Anne / Baba Adı:</Text> {c.motherName || '—'} / {c.fatherName || '—'}</Text>
+                                    <Text style={styles.bodyText}><Text style={styles.bold}>Bölge / Eyalet:</Text> {c.region}</Text>
+                                    <Text style={styles.bodyText}><Text style={styles.bold}>Seri No:</Text> {c.serial}</Text>
+                                    <Text style={styles.bodyText}><Text style={styles.bold}>Meslek:</Text> {c.profession}</Text>
+                                    <Text style={styles.bodyText}><Text style={styles.bold}>Düzenleme:</Text> {c.issueDate}</Text>
+                                    <Text style={styles.bodyText}><Text style={styles.bold}>Son Geçerlilik:</Text> {c.expiryDate}</Text>
+                                    <Text style={styles.bodyText}><Text style={styles.bold}>Şifre Durumu:</Text> {c.mustChangePassword && c.oneTimePassword ? `Tek seferlik şifre aktif (${c.oneTimePassword})` : c.password ? 'Kalıcı şifre tanımlı' : 'Tanımsız'}</Text>
+                                  </View>
+                                ),
+                              })
+                            }
+                            style={styles.secondaryBtn}
+                          >
+                            <Text style={styles.secondaryBtnText}>Detay</Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    ))
+                )}
+              </View>
+            )}
+
+            {/* Settings / Governance Tab */}
+            {adminTab === 'settings' && (
+              <View style={{ gap: 16 }}>
+                {/* Country Identity & Economy */}
+                <View style={[styles.card, styles.formStack]}>
+                  <Text style={styles.cardTitle}>Ülke Bilgileri, Başkent ve Para Birimi</Text>
+                  <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                    <View style={styles.fieldCol}>
+                      <Text style={styles.label}>Ülke Adı</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={setCountryName}
+                        onChangeText={setSetCountryName}
+                      />
+                    </View>
+                    <View style={styles.fieldCol}>
+                      <Text style={styles.label}>Yönetim Şekli</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={setGovType}
+                        onChangeText={setSetGovType}
+                      />
+                    </View>
+                  </View>
+
+                  <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                    <View style={styles.fieldCol}>
+                      <Text style={styles.label}>Başkent</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={setCapital}
+                        onChangeText={setSetCapital}
+                        placeholder="Başkent adını girin"
+                        placeholderTextColor="#94a3b8"
+                      />
+                    </View>
+                    <View style={styles.fieldCol}>
+                      <Text style={styles.label}>Para Birimi Adı</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={setCurrencyName}
+                        onChangeText={setSetCurrencyName}
+                        placeholder="Para birimi adı"
+                        placeholderTextColor="#94a3b8"
+                      />
+                    </View>
+                    <View style={styles.fieldCol}>
+                      <Text style={styles.label}>Kod</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={setCurrencyCode}
+                        onChangeText={setSetCurrencyCode}
+                        autoCapitalize="characters"
+                        placeholder="KOD"
+                        placeholderTextColor="#94a3b8"
+                      />
+                    </View>
+                  </View>
+
+                  <View>
+                    <Text style={styles.label}>Resmi Slogan</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={setMotto}
+                      onChangeText={setSetMotto}
+                      placeholder="Ülke sloganı"
+                      placeholderTextColor="#94a3b8"
+                    />
+                  </View>
+
+                  <View>
+                    <Text style={styles.label}>Ana Sayfa Resmi Duyurusu</Text>
+                    <TextInput
+                      style={[styles.input, styles.textarea]}
+                      value={setAnnouncement}
+                      onChangeText={setSetAnnouncement}
+                      multiline
+                      placeholder="Portalda görünecek resmi duyuru..."
+                      placeholderTextColor="#94a3b8"
+                    />
+                  </View>
+
+                  <View style={[styles.fieldRow, { flexDirection: 'row' }]}>
+                    <View style={styles.fieldCol}>
+                      <Text style={styles.label}>Vergi (%)</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={setTaxRate}
+                        onChangeText={setSetTaxRate}
+                        keyboardType="numeric"
+                      />
+                    </View>
+                    <View style={styles.fieldCol}>
+                      <Text style={styles.label}>Harç ({currencyLabel})</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={setFee}
+                        onChangeText={setSetFee}
+                        keyboardType="numeric"
+                      />
+                    </View>
+                    <View style={styles.fieldCol}>
+                      <Text style={styles.label}>Kimlik (Yıl)</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={setValidity}
+                        onChangeText={setSetValidity}
+                        keyboardType="numeric"
+                      />
+                    </View>
+                  </View>
+
+                  <Pressable onPress={handleSaveSettings} style={styles.primaryBtn}>
+                    <Ionicons name="save-outline" size={16} color="#fff" />
+                    <Text style={styles.primaryBtnText}>Ülke Ayarlarını Kaydet</Text>
+                  </Pressable>
+                </View>
+
+                {/* Regions Management */}
+                <View style={[styles.card, styles.formStack]}>
+                  <Text style={styles.cardTitle}>Bölgeler / Eyaletler Yönetimi</Text>
+                  <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
+                      value={newRegionName}
+                      onChangeText={setNewRegionName}
+                      placeholder="Bölge / eyalet adı"
+                      placeholderTextColor="#94a3b8"
+                    />
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
+                      value={newRegionCenter}
+                      onChangeText={setNewRegionCenter}
+                      placeholder="Merkez şehir (isteğe bağlı)"
+                      placeholderTextColor="#94a3b8"
+                    />
+                    <Pressable onPress={handleAddRegion} style={styles.inlineBtn}>
+                      <Text style={styles.primaryBtnText}>Ekle</Text>
+                    </Pressable>
+                  </View>
+                  {state.regions.map((r) => (
+                    <View key={r.id} style={styles.listItem}>
+                      <View>
+                        <Text style={styles.listItemTitle}>{r.name}</Text>
+                        {!!r.center && <Text style={styles.listItemSub}>Merkez: {r.center}</Text>}
+                      </View>
+                      <Pressable onPress={() => handleDeleteRegion(r.id, r.name)}>
+                        <Ionicons name="trash-outline" size={18} color="#b91c1c" />
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
+
+                {/* Decrees Management */}
+                <View style={[styles.card, styles.formStack]}>
+                  <Text style={styles.cardTitle}>Resmi Kararname Yayınla</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={newDecreeTitle}
+                    onChangeText={setNewDecreeTitle}
+                    placeholder="Kararname başlığı"
+                    placeholderTextColor="#94a3b8"
+                  />
+                  <TextInput
+                    style={[styles.input, styles.textarea]}
+                    value={newDecreeSummary}
+                    onChangeText={setNewDecreeSummary}
+                    multiline
+                    placeholder="Kararname içeriği..."
+                    placeholderTextColor="#94a3b8"
+                  />
+                  <Pressable
+                    onPress={handlePublishDecree}
+                    style={[styles.primaryBtn, { backgroundColor: '#166534' }]}
+                  >
+                    <Ionicons name="document-text-outline" size={16} color="#fff" />
+                    <Text style={styles.primaryBtnText}>Kararname Yayınla</Text>
+                  </Pressable>
+                  {state.decrees.map((d) => (
+                    <View key={d.id} style={styles.listItem}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.listItemTitle}>
+                          {d.id} • {d.title}
+                        </Text>
+                        <Text style={styles.listItemSub}>{d.date}</Text>
+                      </View>
+                      <Pressable onPress={() => handleDeleteDecree(d.id)}>
+                        <Ionicons name="trash-outline" size={18} color="#b91c1c" />
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
+
+                {/* Additional Admin Accounts */}
+                <View style={[styles.card, styles.formStack]}>
+                  <Text style={styles.cardTitle}>Yetkili Hesaplar</Text>
+                  <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
+                      value={newAdminName}
+                      onChangeText={setNewAdminName}
+                      placeholder="Ad / Birim"
+                      placeholderTextColor="#94a3b8"
+                    />
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
+                      value={newAdminRole}
+                      onChangeText={setNewAdminRole}
+                      placeholder="Görev unvanı"
+                      placeholderTextColor="#94a3b8"
+                    />
+                  </View>
+                  <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
+                      value={newAdminUser}
+                      onChangeText={setNewAdminUser}
+                      autoCapitalize="none"
+                      placeholder="Kullanıcı adı"
+                      placeholderTextColor="#94a3b8"
+                    />
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
+                      value={newAdminPass}
+                      onChangeText={setNewAdminPass}
+                      secureTextEntry
+                      placeholder="Parola (min. 4)"
+                      placeholderTextColor="#94a3b8"
+                    />
+                    <Pressable onPress={handleAddAdmin} style={styles.inlineBtn}>
+                      <Text style={styles.primaryBtnText}>Hesap Ekle</Text>
+                    </Pressable>
+                  </View>
+                  {state.admins.map((a) => (
+                    <View key={a.id} style={styles.listItem}>
+                      <View>
+                        <Text style={styles.listItemTitle}>{a.displayName}</Text>
+                        <Text style={styles.listItemSub}>
+                          @{a.username} • {a.roleTitle}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+          </View>
+        )}
+      </ScrollView>
+
+      {/* Generic Modal */}
+      <Modal
+        visible={!!modalContent}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setModalContent(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>{modalContent?.title}</Text>
+              <Pressable onPress={() => setModalContent(null)}>
+                <Ionicons name="close" size={20} color="#475569" />
+              </Pressable>
+            </View>
+            <View style={{ padding: 18 }}>{modalContent?.body}</View>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: '#f1f5f9',
+  },
+  loadingScreen: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f1f5f9',
+  },
+  containerWide: {
+    width: '100%',
+    maxWidth: 1120,
+    alignSelf: 'center',
+  },
+  header: {
+    backgroundColor: '#0c2340',
+    paddingTop: Platform.OS === 'android' ? 10 : 6,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.12)',
+  },
+  headerInner: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  brandBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+  },
+  brandIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brandTitle: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  brandSubtitle: {
+    color: '#cbd5e1',
+    fontSize: 11,
+    marginTop: 1,
+  },
+  adminHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  adminHeaderBtnActive: {
+    backgroundColor: '#fef3c7',
+  },
+  adminHeaderBtnText: {
+    color: '#0c2340',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  navRow: {
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+    gap: 8,
+    flexDirection: 'row',
+  },
+  navPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 99,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
+  navPillActive: {
+    backgroundColor: '#b91c1c',
+  },
+  navPillText: {
+    color: '#e2e8f0',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  navPillTextActive: {
+    color: '#ffffff',
+  },
+  toast: {
+    marginHorizontal: 16,
+    marginTop: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  toastText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '600',
+    flex: 1,
+  },
+  mainScroll: {
+    flex: 1,
+  },
+  mainContent: {
+    padding: 16,
+    paddingBottom: 40,
+  },
+  heroCard: {
+    backgroundColor: '#0c2340',
+    borderRadius: 18,
+    padding: 22,
+    gap: 10,
+  },
+  heroTag: {
+    color: '#fde68a',
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.7,
+  },
+  heroTitle: {
+    color: '#ffffff',
+    fontSize: 28,
+    fontWeight: '800',
+  },
+  heroDesc: {
+    color: '#cbd5e1',
+    fontSize: 13,
+    lineHeight: 20,
+    maxWidth: 720,
+  },
+  statsGrid: {
+    marginTop: 8,
+    gap: 10,
+  },
+  statBox: {
+    flex: 1,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 12,
+    padding: 12,
+  },
+  statNumber: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  statLabel: {
+    color: '#cbd5e1',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  card: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  cardTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 6,
+  },
+  cardTitle: {
+    color: '#0f172a',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  pageHeading: {
+    color: '#0f172a',
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  pageSub: {
+    color: '#64748b',
+    fontSize: 12,
+    marginTop: 3,
+  },
+  bodyText: {
+    color: '#334155',
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  bodyTextSmall: {
+    color: '#475569',
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 2,
+  },
+  emptyHint: {
+    color: '#94a3b8',
+    fontSize: 12,
+    marginTop: 8,
+    fontStyle: 'italic',
+  },
+  gridRow: {
+    gap: 12,
+  },
+  gridRowWide: {
+    flexDirection: 'row',
+  },
+  serviceCard: {
+    flex: 1,
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    gap: 6,
+  },
+  serviceIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  serviceTitle: {
+    color: '#0f172a',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  serviceDesc: {
+    color: '#64748b',
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  formStack: {
+    gap: 12,
+    marginTop: 14,
+  },
+  fieldRow: {
+    gap: 10,
+  },
+  fieldCol: {
+    flex: 1,
+  },
+  label: {
+    color: '#334155',
+    fontSize: 12,
+    fontWeight: '600',
+    marginBottom: 5,
+  },
+  input: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    color: '#0f172a',
+  },
+  textarea: {
+    minHeight: 78,
+    textAlignVertical: 'top',
+  },
+  chipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 99,
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  chipActive: {
+    backgroundColor: '#0c2340',
+    borderColor: '#0c2340',
+  },
+  chipActiveCrimson: {
+    backgroundColor: '#b91c1c',
+    borderColor: '#b91c1c',
+  },
+  chipText: {
+    color: '#334155',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  chipTextActive: {
+    color: '#ffffff',
+  },
+  primaryBtn: {
+    backgroundColor: '#0c2340',
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  inlineBtn: {
+    backgroundColor: '#0c2340',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  primaryBtnText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  secondaryBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#f8fafc',
+  },
+  secondaryBtnText: {
+    color: '#334155',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  smallBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  smallBtnText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  sectionMiniTitle: {
+    color: '#64748b',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+  },
+  listItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    gap: 10,
+  },
+  listItemCol: {
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    gap: 4,
+  },
+  listItemTitle: {
+    color: '#0f172a',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  listItemSub: {
+    color: '#64748b',
+    fontSize: 11,
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  pillInfo: {
+    backgroundColor: '#e2e8f0',
+    color: '#0c2340',
+    fontSize: 11,
+    fontWeight: '700',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 99,
+  },
+  codeTag: {
+    color: '#0c2340',
+    backgroundColor: '#e0e7ff',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  codeTitle: {
+    color: '#0c2340',
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  statusBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 99,
+  },
+  statusBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  noteBox: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 10,
+    borderRadius: 10,
+    color: '#334155',
+    fontSize: 12,
+  },
+  kpiLabel: {
+    color: '#64748b',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  kpiValue: {
+    color: '#0f172a',
+    fontSize: 24,
+    fontWeight: '800',
+    marginTop: 6,
+  },
+  bold: {
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 460,
+    backgroundColor: '#ffffff',
+    borderRadius: 18,
+    overflow: 'hidden',
+  },
+  modalHeader: {
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  modalTitle: {
+    color: '#0f172a',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  modalTextCenter: {
+    textAlign: 'center',
+    color: '#334155',
+    fontSize: 13,
+  },
+  refBox: {
+    width: '100%',
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    padding: 12,
+    alignItems: 'center',
+  },
+  refBoxLabel: {
+    color: '#64748b',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+  },
+  refBoxCode: {
+    color: '#0c2340',
+    fontSize: 20,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  mutedSmall: {
+    color: '#64748b',
+    fontSize: 11,
+    textAlign: 'center',
+  },
+});
