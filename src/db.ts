@@ -138,7 +138,7 @@ export async function dbLoadAdminData(): Promise<{
     sb.from('citizens').select('*').order('created_at', { ascending: false }),
     sb.from('citizenship_apps').select('*').order('created_at', { ascending: false }),
     sb.from('renewal_requests').select('*').order('created_at', { ascending: false }),
-    sb.from('admins').select('id, display_name, role_title, is_super_admin').order('created_at'),
+    sb.from('admins').select('id, ackn, display_name, role_title, is_super_admin').order('created_at'),
     sb.from('audit_log').select('id, actor, text, created_at').order('created_at', { ascending: false }).limit(50),
   ]);
 
@@ -154,6 +154,7 @@ export async function dbLoadAdminData(): Promise<{
     renewalRequests: (rnRes.data || []).map(mapRenewal),
     admins: (adRes.data || []).map((a: any) => ({
       id: a.id,
+      ackn: a.ackn || '',
       password: '',
       displayName: a.display_name,
       roleTitle: a.role_title,
@@ -211,6 +212,7 @@ export async function dbGetCurrentAdmin(): Promise<AdminAccount | null> {
   if (error || !data || !data.id) return null;
   return {
     id: data.id,
+    ackn: data.ackn || '',
     password: '',
     displayName: data.display_name,
     roleTitle: data.role_title,

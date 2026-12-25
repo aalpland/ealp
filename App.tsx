@@ -103,6 +103,7 @@ export default function App() {
 
   // Admin Login / First-time Setup
   const [setupDisplayName, setSetupDisplayName] = useState('');
+  const [setupAckn, setSetupAckn] = useState('');
   const [setupPassword, setSetupPassword] = useState('');
   const [loginId, setLoginId] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -363,12 +364,13 @@ export default function App() {
 
   // First-time Admin Setup
   function handleCreateFirstAdmin() {
-    if (!setupDisplayName.trim() || setupPassword.length < 4) {
-      showToast('Lütfen yetkili adı ve en az 4 karakterli parola girin.', 'error');
+    if (!setupDisplayName.trim() || !ID_NUMBER_REGEX.test(setupAckn.trim()) || setupPassword.length < 4) {
+      showToast('Lütfen ad soyad, eyaletKodu|sayı biçiminde kimlik numarası ve en az 4 karakterli şifre girin.', 'error');
       return;
     }
     const admin: AdminAccount = {
       id: generateId(),
+      ackn: setupAckn.trim(),
       password: setupPassword,
       displayName: setupDisplayName.trim(),
       roleTitle: 'Kurucu Yönetici',
@@ -382,6 +384,7 @@ export default function App() {
     setCurrentUser(admin);
     syncSettingsDraft(state);
     setSetupDisplayName('');
+    setSetupAckn('');
     setSetupPassword('');
     showToast('Yetkili hesap oluşturuldu ve oturum açıldı.', 'success');
   }
@@ -392,7 +395,7 @@ export default function App() {
     const passInput = loginPassword;
 
     const acc = state.admins.find(
-      (a) => a.displayName === idInput && a.password === passInput
+      (a) => (a.ackn === idInput || a.displayName === idInput) && a.password === passInput
     );
     if (acc) {
       setCurrentCitizen(null);
@@ -1671,23 +1674,34 @@ export default function App() {
                 </View>
 
                 <View>
-                  <Text style={styles.label}>Yetkili Adı / Kurum Unvanı *</Text>
+                  <Text style={styles.label}>Ad Soyad *</Text>
                   <TextInput
                     style={styles.input}
                     value={setupDisplayName}
                     onChangeText={setSetupDisplayName}
-                    placeholder="Örn: Cumhurbaşkanlığı"
+                    placeholder="Adınız ve soyadınız"
                     placeholderTextColor="#94a3b8"
                   />
                 </View>
                 <View>
-                  <Text style={styles.label}>Parola * (en az 4 karakter)</Text>
+                  <Text style={styles.label}>Kimlik Numarası (eyaletKodu|numara) *</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={setupAckn}
+                    onChangeText={setSetupAckn}
+                    autoCapitalize="characters"
+                    placeholder="eyaletKodu|numara"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+                <View>
+                  <Text style={styles.label}>Şifre * (en az 4 karakter)</Text>
                   <TextInput
                     style={styles.input}
                     value={setupPassword}
                     onChangeText={setSetupPassword}
                     secureTextEntry
-                    placeholder="Parola belirleyin"
+                    placeholder="Şifre belirleyin"
                     placeholderTextColor="#94a3b8"
                   />
                 </View>
