@@ -16,7 +16,30 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { createEmptyState } from './src/storage';
-import { dbLoadPublicData, dbTestConnection } from './src/db';
+import {
+  dbAddRegion,
+  dbApproveCitizenship,
+  dbApproveRenewal,
+  dbConvertAdminToCitizen,
+  dbCreateAdmin,
+  dbDeleteAllAdmins,
+  dbDeleteCitizen,
+  dbDeleteDecree,
+  dbDeleteRegion,
+  dbIssueOneTimePassword,
+  dbLoadAllData,
+  dbPromoteCitizenToAdmin,
+  dbPublishDecree,
+  dbRejectCitizenship,
+  dbRejectRenewal,
+  dbResetAllData,
+  dbSaveSettings,
+  dbSetCitizenPassword,
+  dbSubmitCitizenship,
+  dbSubmitRenewal,
+  dbTestConnection,
+  dbUpdateAdminPassword,
+} from './src/db';
 import {
   AdminAccount,
   AdminTab,
@@ -152,17 +175,9 @@ export default function App() {
       return;
     }
     try {
-      const pub = await dbLoadPublicData();
-      setState((prev) => {
-        const next = {
-          ...prev,
-          settings: pub.settings,
-          regions: pub.regions,
-          decrees: pub.decrees,
-        };
-        syncSettingsDraft(next);
-        return next;
-      });
+      const all = await dbLoadAllData();
+      setState(all);
+      syncSettingsDraft(all);
     } catch (err: any) {
       setSupabaseErrorCode(err?.code ? `SB-${err.code}` : 'SB-LOAD-ERR');
     } finally {
@@ -277,6 +292,7 @@ export default function App() {
         </View>
       ),
     });
+    dbSubmitCitizenship(app).catch((e: any) => showToast(`Supabase kayıt hatası: ${e?.message || e}`, 'error'));
     showToast(`Başvuru alındı: ${ref}`, 'success');
   }
 
@@ -331,6 +347,7 @@ export default function App() {
         </View>
       ),
     });
+    dbSubmitRenewal(req).catch((e: any) => showToast(`Supabase kayıt hatası: ${e?.message || e}`, 'error'));
     showToast(`Yenileme talebi alındı: ${ref}`, 'success');
   }
 
@@ -393,6 +410,7 @@ export default function App() {
       admins: [admin],
       auditLog: appendAudit(prev, admin.displayName, 'İlk yetkili yönetici hesabı oluşturuldu.'),
     }));
+    dbCreateAdmin(admin, admin.displayName).catch((e: any) => showToast(`Supabase kayıt hatası: ${e?.message || e}`, 'error'));
     setCurrentUser(admin);
     syncSettingsDraft(state);
     setSetupDisplayName('');
@@ -491,6 +509,7 @@ export default function App() {
         </View>
       ),
     });
+    dbIssueOneTimePassword(citizen.ackn, citizen.fullName, otp, currentUser.displayName).catch((e: any) => showToast(`Supabase hatası: ${e?.message || e}`, 'error'));
     showToast(`Tek seferlik şifre üretildi: ${otp}`, 'success');
   }
 
@@ -521,6 +540,7 @@ export default function App() {
     }));
     setCurrentCitizen(updatedCitizen);
     setNewCitizenPassword('');
+    dbSetCitizenPassword(currentCitizen.ackn, nextPass).catch((e: any) => showToast(`Supabase hatası: ${e?.message || e}`, 'error'));
     showToast('Kalıcı şifreniz kaydedildi. Tek seferlik şifre devre dışı bırakıldı.', 'success');
   }
 
@@ -536,6 +556,7 @@ export default function App() {
         `${citizen.fullName} (${citizen.ackn}) vatandaşlık kaydı silindi.`
       ),
     }));
+    dbDeleteCitizen(citizen.ackn, citizen.fullName, currentUser.displayName).catch((e: any) => showToast(`Supabase silme hatası: ${e?.message || e}`, 'error'));
     showToast(`${citizen.fullName} silindi.`, 'info');
   }
 
@@ -571,6 +592,7 @@ export default function App() {
     setCurrentCitizen(updatedCitizen);
     setCitizenCurrentPass('');
     setCitizenNewPass('');
+    dbSetCitizenPassword(currentCitizen.ackn, nextPass).catch((e: any) => showToast(`Supabase hatası: ${e?.message || e}`, 'error'));
     showToast('Şifreniz başarıyla güncellendi.', 'success');
   }
 
@@ -595,6 +617,7 @@ export default function App() {
     setCurrentUser(updatedAdmin);
     setAdminCurrentPass('');
     setAdminNewPass('');
+    dbUpdateAdminPassword(currentUser.id, nextPass, currentUser.displayName).catch((e: any) => showToast(`Supabase hatası: ${e?.message || e}`, 'error'));
     showToast('Parolanız başarıyla güncellendi.', 'success');
   }
 
@@ -649,6 +672,7 @@ export default function App() {
       setCurrentUser(null);
       setCurrentCitizen(newCitizen);
     }
+    dbConvertAdminToCitizen(admin.id, newCitizen, currentUser.displayName).catch((e: any) => showToast(`Supabase hatası: ${e?.message || e}`, 'error'));
     showToast(`${admin.displayName} vatandaşa çevrildi (${ackn}).`, 'success');
   }
 
@@ -674,6 +698,9 @@ export default function App() {
         const ackn = enteredAckn;
         const serial = generateSerial();
         const otp = generateOneTimePassword();
+        dbApproveCitizenship(target, ackn, serial, otp, prev.settings.idValidityYears, currentUser.displayName).catch((e: any) =>
+          showToast(`Supabase onay hatası: ${e?.message || e}`, 'error')
+        );
         const citizen: Citizen = {
           ackn,
           fullName: target.fullName,
@@ -711,6 +738,9 @@ export default function App() {
         };
       }
 
+      dbRejectCitizenship(ref, target.fullName, currentUser.displayName).catch((e: any) =>
+        showToast(`Supabase ret hatası: ${e?.message || e}`, 'error')
+      );
       return {
         ...prev,
         citizenshipApps: prev.citizenshipApps.map((a) =>
@@ -749,6 +779,9 @@ export default function App() {
         const newSerial = generateSerial();
         const issueDate = todayISO();
         const expiryDate = addYearsISO(prev.settings.idValidityYears);
+        dbApproveRenewal(target, newSerial, prev.settings.idValidityYears, currentUser.displayName).catch((e: any) =>
+          showToast(`Supabase onay hatası: ${e?.message || e}`, 'error')
+        );
         return {
           ...prev,
           citizens: prev.citizens.map((c) =>
@@ -772,6 +805,9 @@ export default function App() {
         };
       }
 
+      dbRejectRenewal(ref, target.fullName, currentUser.displayName).catch((e: any) =>
+        showToast(`Supabase ret hatası: ${e?.message || e}`, 'error')
+      );
       return {
         ...prev,
         renewalRequests: prev.renewalRequests.map((r) =>
@@ -814,6 +850,7 @@ export default function App() {
       },
       auditLog: appendAudit(prev, currentUser.displayName, 'Ülke temel ayarları güncellendi.'),
     }));
+    dbSaveSettings({ ...state.settings, countryName: setCountryName.trim() || 'Alp Özgür Cumhuriyeti', governmentType: setGovType.trim() || 'Özgür Cumhuriyet', capital: setCapital.trim(), currencyName: setCurrencyName.trim(), currencyCode: setCurrencyCode.trim().toUpperCase(), motto: setMotto.trim(), announcement: setAnnouncement.trim(), taxRate, idValidityYears }, currentUser.displayName).catch((e: any) => showToast(`Supabase hatası: ${e?.message || e}`, 'error'));
     showToast('Ülke ayarları kaydedildi.', 'success');
   }
 
@@ -835,6 +872,7 @@ export default function App() {
     }));
     setNewRegionName('');
     setNewRegionCenter('');
+    dbAddRegion(region, currentUser.displayName).catch((e: any) => showToast(`Supabase hatası: ${e?.message || e}`, 'error'));
     showToast(`Bölge eklendi: ${region.name}`, 'success');
   }
 
@@ -845,6 +883,7 @@ export default function App() {
       regions: prev.regions.filter((r) => r.id !== id),
       auditLog: appendAudit(prev, currentUser.displayName, `Bölge kaldırıldı: ${name}`),
     }));
+    dbDeleteRegion(id, name, currentUser.displayName).catch((e: any) => showToast(`Supabase hatası: ${e?.message || e}`, 'error'));
     showToast(`Bölge kaldırıldı: ${name}`, 'info');
   }
 
@@ -871,11 +910,15 @@ export default function App() {
     }));
     setNewDecreeTitle('');
     setNewDecreeSummary('');
+    dbPublishDecree({ id, title: newDecreeTitle.trim(), summary: newDecreeSummary.trim(), date: todayISO(), author: currentUser.displayName }).catch((e: any) => showToast(`Supabase hatası: ${e?.message || e}`, 'error'));
     showToast(`Kararname yayınlandı: ${id}`, 'success');
   }
 
   function handleDeleteDecree(id: string) {
     if (!currentUser) return;
+    dbDeleteDecree(id, currentUser.displayName).catch((e: any) =>
+      showToast(`Supabase hatası: ${e?.message || e}`, 'error')
+    );
     setState((prev) => ({
       ...prev,
       decrees: prev.decrees.filter((d) => d.id !== id),
@@ -918,6 +961,7 @@ export default function App() {
     setNewAdminAckn('');
     setNewAdminRole('');
     setNewAdminPass('');
+    dbCreateAdmin(acc, currentUser.displayName).catch((e: any) => showToast(`Supabase kayıt hatası: ${e?.message || e}`, 'error'));
     showToast(`Yetkili eklendi: ${acc.displayName}`, 'success');
   }
 
@@ -961,6 +1005,7 @@ export default function App() {
       delete next[citizen.ackn];
       return next;
     });
+    dbPromoteCitizenToAdmin(citizen.ackn, acc, currentUser.displayName).catch((e: any) => showToast(`Supabase hatası: ${e?.message || e}`, 'error'));
     showToast(`${citizen.fullName} yetkili yapıldı (${role}).`, 'success');
   }
 
@@ -973,6 +1018,7 @@ export default function App() {
     }));
     setCurrentUser(null);
     setView('admin');
+    dbDeleteAllAdmins(currentUser?.displayName || 'Sistem').catch((e: any) => showToast(`Supabase silme hatası: ${e?.message || e}`, 'error'));
     showToast('Tüm yetkili hesaplar silindi. Yeniden kurulum yapabilirsiniz.', 'info');
   }
 
@@ -986,6 +1032,7 @@ export default function App() {
     setTrackResult(null);
     setView('home');
     setModalContent(null);
+    dbResetAllData().catch((e: any) => showToast(`Supabase hatası: ${e?.message || e}`, 'error'));
     showToast('Tüm veriler temizlendi.', 'info');
   }
 

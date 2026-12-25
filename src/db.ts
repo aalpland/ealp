@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import {
   AdminAccount,
+  AppState,
   AuditEntry,
   Citizen,
   CitizenshipApp,
@@ -9,11 +10,11 @@ import {
   Region,
   RenewalRequest,
 } from './types';
-import { addYearsISO, todayISO } from './utils';
+import { addYearsISO, generateId, nowStamp, todayISO } from './utils';
 
 function client() {
   if (!supabase) {
-    throw new Error('Supabase bağlantısı yapılandırılmamış (.env dosyasını kontrol edin).');
+    throw new Error('Supabase bağlantısı yapılandırılmamış.');
   }
   return supabase;
 }
@@ -54,12 +55,12 @@ function mapCitizen(row: any): Citizen {
     fullName: row.full_name,
     motherName: row.mother_name || '',
     fatherName: row.father_name || '',
-    birthDate: row.birth_date,
+    birthDate: row.birth_date || '',
     birthPlace: row.birth_place || '',
-    region: row.region,
+    region: row.region || '',
     serial: row.serial,
-    issueDate: row.issue_date,
-    expiryDate: row.expiry_date,
+    issueDate: row.issue_date || '',
+    expiryDate: row.expiry_date || '',
     profession: row.profession || 'Vatandaş',
     oneTimePassword: row.one_time_password || '',
     password: row.password || '',
@@ -103,69 +104,64 @@ function mapRenewal(row: any): RenewalRequest {
   };
 }
 
-export async function dbLoadPublicData(): Promise<{
-  settings: CountrySettings;
-  regions: Region[];
-  decrees: Decree[];
-}> {
+function mapAdmin(row: any): AdminAccount {
+  return {
+    id: row.id,
+    ackn: row.ackn || '',
+    displayName: row.display_name,
+    roleTitle: row.role_title || 'Yetkili',
+    password: row.password || '',
+    isSuperAdmin: Boolean(row.is_super_admin),
+  };
+}
+
+async function logAudit(actor: string, text: string): Promise<void> {
+  await client().from('audit_log').insert({
+    id: generateId(),
+    actor,
+    text,
+    created_at: nowStamp(),
+  });
+}
+
+export async function dbLoadAllData(): Promise<AppState> {
   const sb = client();
-  const [setRes, regRes, decRes] = await Promise.all([
+  const [setRes, regRes, decRes, adRes, ctRes, czRes, rnRes, auRes] = await Promise.all([
     sb.from('country_settings').select('*').eq('id', 1).maybeSingle(),
     sb.from('regions').select('id, name, center').order('name'),
     sb.from('decrees').select('id, title, summary, date, author').order('created_at', { ascending: false }),
+    sb.from('admins').select('id, ackn, display_name, role_title, password, is_super_admin').order('created_at'),
+    sb.from('citizens').select('*').order('created_at', { ascending: false }),
+    sb.from('citizenship_apps').select('*').order('created_at', { ascending: false }),
+    sb.from('renewal_requests').select('*').order('created_at', { ascending: false }),
+    sb.from('audit_log').select('id, actor, text, created_at').limit(50),
   ]);
 
   if (setRes.error) throw setRes.error;
   if (regRes.error) throw regRes.error;
   if (decRes.error) throw decRes.error;
+  if (adRes.error) throw adRes.error;
+  if (ctRes.error) throw ctRes.error;
+  if (czRes.error) throw czRes.error;
+  if (rnRes.error) throw rnRes.error;
+  if (auRes.error) throw auRes.error;
+
+  const auditList: AuditEntry[] = (auRes.data || []).map((l: any) => ({
+    id: l.id,
+    actor: l.actor,
+    text: l.text,
+    time: l.created_at,
+  }));
 
   return {
     settings: mapSettings(setRes.data),
     regions: (regRes.data || []) as Region[],
     decrees: (decRes.data || []) as Decree[],
-  };
-}
-
-export async function dbLoadAdminData(): Promise<{
-  citizens: Citizen[];
-  citizenshipApps: CitizenshipApp[];
-  renewalRequests: RenewalRequest[];
-  admins: AdminAccount[];
-  auditLog: AuditEntry[];
-}> {
-  const sb = client();
-  const [ctRes, czRes, rnRes, adRes, auRes] = await Promise.all([
-    sb.from('citizens').select('*').order('created_at', { ascending: false }),
-    sb.from('citizenship_apps').select('*').order('created_at', { ascending: false }),
-    sb.from('renewal_requests').select('*').order('created_at', { ascending: false }),
-    sb.from('admins').select('id, ackn, display_name, role_title, is_super_admin').order('created_at'),
-    sb.from('audit_log').select('id, actor, text, created_at').order('created_at', { ascending: false }).limit(50),
-  ]);
-
-  if (ctRes.error) throw ctRes.error;
-  if (czRes.error) throw czRes.error;
-  if (rnRes.error) throw rnRes.error;
-  if (adRes.error) throw adRes.error;
-  if (auRes.error) throw auRes.error;
-
-  return {
+    admins: (adRes.data || []).map(mapAdmin),
     citizens: (ctRes.data || []).map(mapCitizen),
     citizenshipApps: (czRes.data || []).map(mapCitizenshipApp),
     renewalRequests: (rnRes.data || []).map(mapRenewal),
-    admins: (adRes.data || []).map((a: any) => ({
-      id: a.id,
-      ackn: a.ackn || '',
-      password: '',
-      displayName: a.display_name,
-      roleTitle: a.role_title,
-      isSuperAdmin: Boolean(a.is_super_admin),
-    })),
-    auditLog: (auRes.data || []).map((l: any) => ({
-      id: l.id,
-      actor: l.actor,
-      text: l.text,
-      time: l.created_at,
-    })),
+    auditLog: auditList.reverse(),
   };
 }
 
@@ -184,8 +180,11 @@ export async function dbSubmitCitizenship(app: CitizenshipApp): Promise<void> {
     region: app.region,
     statement: app.statement,
     status: 'pending',
+    decision_note: '',
+    created_at: app.createdAt,
   });
   if (error) throw error;
+  await logAudit(app.fullName, `Yeni vatandaşlık başvurusu alındı: ${app.ref}`);
 }
 
 export async function dbSubmitRenewal(req: RenewalRequest): Promise<void> {
@@ -197,42 +196,97 @@ export async function dbSubmitRenewal(req: RenewalRequest): Promise<void> {
     delivery: req.delivery,
     notes: req.notes,
     status: 'pending',
+    decision_note: '',
+    new_serial: '',
+    created_at: req.createdAt,
   });
   if (error) throw error;
+  await logAudit(req.fullName, `Yeni kimlik yenileme talebi alındı: ${req.ref}`);
 }
 
-export async function dbTrackRequest(query: string): Promise<any> {
-  const { data, error } = await client().rpc('track_request', { p_query: query });
+export async function dbCreateAdmin(admin: AdminAccount, actor: string): Promise<void> {
+  const { error } = await client().from('admins').insert({
+    id: admin.id,
+    ackn: admin.ackn || null,
+    display_name: admin.displayName,
+    role_title: admin.roleTitle,
+    password: admin.password,
+    is_super_admin: admin.isSuperAdmin,
+  });
   if (error) throw error;
-  return data;
+  await logAudit(actor, `Yetkili hesap oluşturuldu: ${admin.displayName} (${admin.ackn || ''})`);
 }
 
-export async function dbGetCurrentAdmin(): Promise<AdminAccount | null> {
-  const { data, error } = await client().rpc('get_current_admin');
-  if (error || !data || !data.id) return null;
-  return {
-    id: data.id,
-    ackn: data.ackn || '',
-    password: '',
-    displayName: data.display_name,
-    roleTitle: data.role_title,
-    isSuperAdmin: Boolean(data.is_super_admin),
-  };
-}
-
-export async function dbSignInWithEmail(email: string, password: string): Promise<AdminAccount | null> {
-  const { error } = await client().auth.signInWithPassword({ email, password });
+export async function dbDeleteAllAdmins(actor: string): Promise<void> {
+  const { error } = await client().from('admins').delete().neq('id', '');
   if (error) throw error;
-  return dbGetCurrentAdmin();
+  await logAudit(actor, 'Tüm yetkili hesaplar silindi.');
 }
 
-export async function dbSignOut(): Promise<void> {
-  await client().auth.signOut();
+export async function dbUpdateAdminPassword(
+  id: string,
+  newPassword: string,
+  actor: string
+): Promise<void> {
+  const { error } = await client().from('admins').update({ password: newPassword }).eq('id', id);
+  if (error) throw error;
+  await logAudit(actor, 'Yetkili hesap parolası değiştirildi.');
+}
+
+export async function dbConvertAdminToCitizen(
+  adminId: string,
+  citizen: Citizen,
+  actor: string
+): Promise<void> {
+  const sb = client();
+  const { error: ctErr } = await sb.from('citizens').insert({
+    ackn: citizen.ackn,
+    full_name: citizen.fullName,
+    mother_name: citizen.motherName,
+    father_name: citizen.fatherName,
+    birth_date: citizen.birthDate,
+    birth_place: citizen.birthPlace,
+    region: citizen.region,
+    serial: citizen.serial,
+    issue_date: citizen.issueDate,
+    expiry_date: citizen.expiryDate,
+    profession: citizen.profession,
+    one_time_password: citizen.oneTimePassword || '',
+    password: citizen.password || '',
+    must_change_password: Boolean(citizen.mustChangePassword),
+  });
+  if (ctErr) throw ctErr;
+
+  const { error: delErr } = await sb.from('admins').delete().eq('id', adminId);
+  if (delErr) throw delErr;
+
+  await logAudit(actor, `${citizen.fullName} yetkili hesabı vatandaşa çevrildi. Kimlik No: ${citizen.ackn}`);
+}
+
+export async function dbPromoteCitizenToAdmin(
+  citizenAckn: string,
+  admin: AdminAccount,
+  actor: string
+): Promise<void> {
+  const sb = client();
+  const { error: adErr } = await sb.from('admins').insert({
+    id: admin.id,
+    ackn: admin.ackn || null,
+    display_name: admin.displayName,
+    role_title: admin.roleTitle,
+    password: admin.password,
+    is_super_admin: admin.isSuperAdmin,
+  });
+  if (adErr) throw adErr;
+
+  const { error: delErr } = await sb.from('citizens').delete().eq('ackn', citizenAckn);
+  if (delErr) throw delErr;
+
+  await logAudit(actor, `${admin.displayName} (${citizenAckn}) "${admin.roleTitle}" rolüyle yetkili yapıldı.`);
 }
 
 export async function dbSaveSettings(settings: CountrySettings, actor: string): Promise<void> {
-  const sb = client();
-  const { error } = await sb
+  const { error } = await client()
     .from('country_settings')
     .update({
       country_name: settings.countryName,
@@ -248,42 +302,49 @@ export async function dbSaveSettings(settings: CountrySettings, actor: string): 
     })
     .eq('id', 1);
   if (error) throw error;
-  await sb.from('audit_log').insert({ actor, text: 'Ülke temel ayarları güncellendi.' });
+  await logAudit(actor, 'Ülke temel ayarları güncellendi.');
 }
 
-export async function dbAddRegion(name: string, center: string, actor: string): Promise<void> {
-  const sb = client();
-  const { error } = await sb.from('regions').insert({ name, center });
+export async function dbAddRegion(region: Region, actor: string): Promise<void> {
+  const { error } = await client().from('regions').insert({
+    id: region.id,
+    name: region.name,
+    center: region.center,
+  });
   if (error) throw error;
-  await sb.from('audit_log').insert({ actor, text: `Yeni bölge eklendi: ${name}` });
+  await logAudit(actor, `Yeni bölge eklendi: ${region.name}`);
 }
 
 export async function dbDeleteRegion(id: string, name: string, actor: string): Promise<void> {
-  const sb = client();
-  const { error } = await sb.from('regions').delete().eq('id', id);
+  const { error } = await client().from('regions').delete().eq('id', id);
   if (error) throw error;
-  await sb.from('audit_log').insert({ actor, text: `Bölge kaldırıldı: ${name}` });
+  await logAudit(actor, `Bölge kaldırıldı: ${name}`);
 }
 
 export async function dbPublishDecree(decree: Decree): Promise<void> {
-  const sb = client();
-  const { error } = await sb.from('decrees').insert(decree);
+  const { error } = await client().from('decrees').insert({
+    id: decree.id,
+    title: decree.title,
+    summary: decree.summary,
+    date: decree.date,
+    author: decree.author,
+  });
   if (error) throw error;
-  await sb.from('audit_log').insert({ actor: decree.author, text: `${decree.id} sayılı kararname yayınlandı.` });
+  await logAudit(decree.author, `${decree.id} sayılı kararname yayınlandı.`);
 }
 
 export async function dbDeleteDecree(id: string, actor: string): Promise<void> {
-  const sb = client();
-  const { error } = await sb.from('decrees').delete().eq('id', id);
+  const { error } = await client().from('decrees').delete().eq('id', id);
   if (error) throw error;
-  await sb.from('audit_log').insert({ actor, text: `${id} sayılı kararname kaldırıldı.` });
+  await logAudit(actor, `${id} sayılı kararname kaldırıldı.`);
 }
 
 export async function dbApproveCitizenship(
   app: CitizenshipApp,
   ackn: string,
   serial: string,
-  settings: CountrySettings,
+  otp: string,
+  validityYears: number,
   actor: string
 ): Promise<void> {
   const sb = client();
@@ -297,8 +358,11 @@ export async function dbApproveCitizenship(
     region: app.region,
     serial,
     issue_date: todayISO(),
-    expiry_date: addYearsISO(settings.idValidityYears),
+    expiry_date: addYearsISO(validityYears),
     profession: app.profession || 'Vatandaş',
+    one_time_password: otp,
+    password: '',
+    must_change_password: true,
   });
   if (ctErr) throw ctErr;
 
@@ -307,25 +371,21 @@ export async function dbApproveCitizenship(
     .update({
       status: 'approved',
       assigned_ackn: ackn,
-      decision_note: `${actor} tarafından onaylandı. Kimlik No: ${ackn}`,
+      decision_note: `${actor} tarafından onaylandı. Kimlik No: ${ackn} • Tek Seferlik Şifre: ${otp}`,
     })
     .eq('ref', app.ref);
   if (appErr) throw appErr;
 
-  await sb.from('audit_log').insert({
-    actor,
-    text: `${app.ref} (${app.fullName}) onaylandı. Kimlik No: ${ackn}`,
-  });
+  await logAudit(actor, `${app.ref} (${app.fullName}) onaylandı. Atanan kimlik no: ${ackn}`);
 }
 
 export async function dbRejectCitizenship(ref: string, fullName: string, actor: string): Promise<void> {
-  const sb = client();
-  const { error } = await sb
+  const { error } = await client()
     .from('citizenship_apps')
     .update({ status: 'rejected', decision_note: `${actor} tarafından reddedildi.` })
     .eq('ref', ref);
   if (error) throw error;
-  await sb.from('audit_log').insert({ actor, text: `${ref} (${fullName}) reddedildi.` });
+  await logAudit(actor, `${ref} (${fullName}) reddedildi.`);
 }
 
 export async function dbApproveRenewal(
@@ -355,20 +415,16 @@ export async function dbApproveRenewal(
     .eq('ref', req.ref);
   if (rnErr) throw rnErr;
 
-  await sb.from('audit_log').insert({
-    actor,
-    text: `${req.ref} (${req.fullName}) kimlik yenileme onaylandı. Seri: ${newSerial}`,
-  });
+  await logAudit(actor, `${req.ref} (${req.fullName}) kimlik yenileme onaylandı. Seri: ${newSerial}`);
 }
 
 export async function dbRejectRenewal(ref: string, fullName: string, actor: string): Promise<void> {
-  const sb = client();
-  const { error } = await sb
+  const { error } = await client()
     .from('renewal_requests')
     .update({ status: 'rejected', decision_note: `${actor} tarafından reddedildi.` })
     .eq('ref', ref);
   if (error) throw error;
-  await sb.from('audit_log').insert({ actor, text: `${ref} (${fullName}) kimlik yenileme reddedildi.` });
+  await logAudit(actor, `${ref} (${fullName}) kimlik yenileme reddedildi.`);
 }
 
 export async function dbIssueOneTimePassword(
@@ -377,8 +433,7 @@ export async function dbIssueOneTimePassword(
   otp: string,
   actor: string
 ): Promise<void> {
-  const sb = client();
-  const { error } = await sb
+  const { error } = await client()
     .from('citizens')
     .update({
       one_time_password: otp,
@@ -386,10 +441,7 @@ export async function dbIssueOneTimePassword(
     })
     .eq('ackn', ackn);
   if (error) throw error;
-  await sb.from('audit_log').insert({
-    actor,
-    text: `${fullName} (${ackn}) için tek seferlik şifre oluşturuldu.`,
-  });
+  await logAudit(actor, `${fullName} (${ackn}) için tek seferlik şifre oluşturuldu.`);
 }
 
 export async function dbSetCitizenPassword(ackn: string, newPassword: string): Promise<void> {
@@ -405,11 +457,34 @@ export async function dbSetCitizenPassword(ackn: string, newPassword: string): P
 }
 
 export async function dbDeleteCitizen(ackn: string, fullName: string, actor: string): Promise<void> {
-  const sb = client();
-  const { error } = await sb.from('citizens').delete().eq('ackn', ackn);
+  const { error } = await client().from('citizens').delete().eq('ackn', ackn);
   if (error) throw error;
-  await sb.from('audit_log').insert({
-    actor,
-    text: `${fullName} (${ackn}) vatandaşlık kaydı silindi.`,
-  });
+  await logAudit(actor, `${fullName} (${ackn}) vatandaşlık kaydı silindi.`);
+}
+
+export async function dbResetAllData(): Promise<void> {
+  const sb = client();
+  await sb.from('renewal_requests').delete().neq('ref', '');
+  await sb.from('citizenship_apps').delete().neq('ref', '');
+  await sb.from('citizens').delete().neq('ackn', '');
+  await sb.from('admins').delete().neq('id', '');
+  await sb.from('regions').delete().neq('id', '');
+  await sb.from('decrees').delete().neq('id', '');
+  await sb.from('audit_log').delete().neq('id', '');
+  await sb
+    .from('country_settings')
+    .update({
+      country_name: 'Alp Özgür Cumhuriyeti',
+      government_type: 'Özgür Cumhuriyet',
+      capital: '',
+      currency_name: '',
+      currency_code: '',
+      motto: '',
+      announcement: '',
+      tax_rate: 0,
+      id_validity_years: 10,
+      budget: 0,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', 1);
 }
