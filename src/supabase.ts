@@ -1,26 +1,48 @@
 import 'react-native-url-polyfill/auto';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const FALLBACK_SUPABASE_URL = 'https://qbznclsxkaqvsrmlrqir.supabase.co';
 const FALLBACK_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_N_O-3TCVzLHKsmShN2jJGQ_gb5VSF80';
 
-const supabaseUrl = (
-  process.env.EXPO_PUBLIC_SUPABASE_URL || FALLBACK_SUPABASE_URL
-).trim();
-const supabaseKey = (
-  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
-  FALLBACK_SUPABASE_PUBLISHABLE_KEY
-).trim();
+function cleanEnvValue(value: string | undefined): string {
+  if (!value) return '';
+  return value.trim().replace(/^['"]+|['"]+$/g, '').trim();
+}
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey);
+function resolveSupabaseUrl(): string {
+  const candidate = cleanEnvValue(process.env.EXPO_PUBLIC_SUPABASE_URL);
+  if (/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(candidate)) {
+    return candidate.replace(/\/+$/, '');
+  }
+  return FALLBACK_SUPABASE_URL;
+}
 
-export const supabase = isSupabaseConfigured
-  ? createClient(supabaseUrl, supabaseKey, {
+function resolveSupabaseKey(): string {
+  return (
+    cleanEnvValue(process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY) ||
+    cleanEnvValue(process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY) ||
+    FALLBACK_SUPABASE_PUBLISHABLE_KEY
+  );
+}
+
+const supabaseUrl = resolveSupabaseUrl();
+const supabaseKey = resolveSupabaseKey();
+
+function buildSupabaseClient(): SupabaseClient | null {
+  try {
+    if (!supabaseUrl || !supabaseKey) return null;
+    return createClient(supabaseUrl, supabaseKey, {
       auth: {
         autoRefreshToken: false,
         persistSession: false,
         detectSessionInUrl: false,
       },
-    })
-  : null;
+    });
+  } catch (err) {
+    console.error('[EAlp] Supabase init failed:', err);
+    return null;
+  }
+}
+
+export const supabase = buildSupabaseClient();
+export const isSupabaseConfigured = Boolean(supabase);
