@@ -1,0 +1,36 @@
+workflows:
+  ios-unsigned-ipa:
+    name: EAlp Unsigned iOS IPA
+    instance_type: mac_mini_m2
+    environment:
+      node: 20
+      xcode: latest
+    scripts:
+      - name: Install dependencies
+        script: npm install --legacy-peer-deps
+      - name: Expo prebuild (iOS)
+        script: npx expo prebuild -p ios --non-interactive
+      - name: Build unsigned Release .app
+        script: |
+          cd ios
+          WORKSPACE=$(ls -d *.xcworkspace | head -n 1)
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+      - name: Package unsigned .ipa
+        script: |
+          cd ios
+          APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          mkdir -p Payload
+          cp -r "$APP_PATH" Payload/
+          zip -r ../EAlp-unsigned.ipa Payload
+    artifacts:
+      - EAlp-unsigned.ipa
