@@ -12,6 +12,8 @@
       "backgroundColor": "#5555FF"
     },
     "ios": {
+      "bundleIdentifier": "com.aalpland.ealp",
+      "buildNumber": "1",
       "supportsTablet": true
     },
     "android": {
