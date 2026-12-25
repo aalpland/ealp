@@ -56,7 +56,6 @@ import {
   generateId,
   generateOneTimePassword,
   generateRef,
-  generateSerial,
   nowStamp,
   todayISO,
 } from './src/utils';
@@ -85,6 +84,7 @@ export default function App() {
   const [adminCurrentPass, setAdminCurrentPass] = useState('');
   const [adminNewPass, setAdminNewPass] = useState('');
   const [convertAdminAckns, setConvertAdminAckns] = useState<Record<string, string>>({});
+  const [convertAdminSerials, setConvertAdminSerials] = useState<Record<string, string>>({});
 
   // Toast / feedback banner
   const [banner, setBanner] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(
@@ -139,6 +139,8 @@ export default function App() {
   const [rnFilter, setRnFilter] = useState<'all' | RequestStatus>('all');
   const [registrySearch, setRegistrySearch] = useState('');
   const [approvalAckns, setApprovalAckns] = useState<Record<string, string>>({});
+  const [approvalSerials, setApprovalSerials] = useState<Record<string, string>>({});
+  const [renewalSerials, setRenewalSerials] = useState<Record<string, string>>({});
 
   // Admin Country Settings Draft
   const [setCountryName, setSetCountryName] = useState('');
@@ -641,6 +643,15 @@ export default function App() {
       showToast('Bu kimlik numarası zaten kayıtlı.', 'error');
       return;
     }
+    const serial = (convertAdminSerials[admin.id] || '').trim();
+    if (!serial) {
+      showToast('Lütfen geçerli bir seri numarası girin.', 'error');
+      return;
+    }
+    if (state.citizens.some((c) => c.serial === serial)) {
+      showToast('Bu seri numarası zaten kayıtlı.', 'error');
+      return;
+    }
     const newCitizen: Citizen = {
       ackn,
       fullName: admin.displayName,
@@ -649,7 +660,7 @@ export default function App() {
       birthDate: todayISO(),
       birthPlace: '',
       region: state.regions[0]?.name || '',
-      serial: generateSerial(),
+      serial,
       issueDate: todayISO(),
       expiryDate: addYearsISO(state.settings.idValidityYears),
       profession: admin.roleTitle || 'Vatandaş',
@@ -664,10 +675,15 @@ export default function App() {
       auditLog: appendAudit(
         prev,
         currentUser.displayName,
-        `${admin.displayName} yetkili hesabı vatandaşa çevrildi. Kimlik No: ${ackn}`
+        `${admin.displayName} yetkili hesabı vatandaşa çevrildi. Kimlik No: ${ackn} • Seri: ${serial}`
       ),
     }));
     setConvertAdminAckns((prev) => {
+      const next = { ...prev };
+      delete next[admin.id];
+      return next;
+    });
+    setConvertAdminSerials((prev) => {
       const next = { ...prev };
       delete next[admin.id];
       return next;
@@ -684,6 +700,7 @@ export default function App() {
   function decideCitizenship(ref: string, decision: 'approved' | 'rejected') {
     if (!currentUser) return;
     const enteredAckn = (approvalAckns[ref] || '').trim();
+    const enteredSerial = (approvalSerials[ref] || '').trim();
     if (decision === 'approved') {
       if (!ID_NUMBER_REGEX.test(enteredAckn)) {
         showToast('Onaylamadan önce eyaletKodu|sayı biçiminde geçerli bir kimlik numarası girin.', 'error');
@@ -693,6 +710,14 @@ export default function App() {
         showToast('Bu kimlik numarası zaten kayıtlı. Lütfen farklı bir numara girin.', 'error');
         return;
       }
+      if (!enteredSerial) {
+        showToast('Onaylamadan önce verilecek seri numarasını girin.', 'error');
+        return;
+      }
+      if (state.citizens.some((c) => c.serial === enteredSerial)) {
+        showToast('Bu seri numarası zaten kayıtlı. Lütfen farklı bir seri no girin.', 'error');
+        return;
+      }
     }
     setState((prev) => {
       const target = prev.citizenshipApps.find((a) => a.ref === ref);
@@ -700,7 +725,7 @@ export default function App() {
 
       if (decision === 'approved') {
         const ackn = enteredAckn;
-        const serial = generateSerial();
+        const serial = enteredSerial;
         const otp = generateOneTimePassword();
         dbApproveCitizenship(target, ackn, serial, otp, prev.settings.idValidityYears, currentUser.displayName).catch((e: any) =>
           showToast(`Supabase onay hatası: ${e?.message || e}`, 'error')
@@ -765,6 +790,11 @@ export default function App() {
         delete next[ref];
         return next;
       });
+      setApprovalSerials((prev) => {
+        const next = { ...prev };
+        delete next[ref];
+        return next;
+      });
     }
     showToast(
       decision === 'approved' ? `${ref} onaylandı.` : `${ref} reddedildi.`,
@@ -775,12 +805,23 @@ export default function App() {
   // Renewal Decision
   function decideRenewal(ref: string, decision: 'approved' | 'rejected') {
     if (!currentUser) return;
+    const enteredSerial = (renewalSerials[ref] || '').trim();
+    if (decision === 'approved') {
+      if (!enteredSerial) {
+        showToast('Onaylamadan önce yeni seri numarasını girin.', 'error');
+        return;
+      }
+      if (state.citizens.some((c) => c.serial === enteredSerial)) {
+        showToast('Bu seri numarası zaten kayıtlı. Lütfen farklı bir seri no girin.', 'error');
+        return;
+      }
+    }
     setState((prev) => {
       const target = prev.renewalRequests.find((r) => r.ref === ref);
       if (!target || target.status !== 'pending') return prev;
 
       if (decision === 'approved') {
-        const newSerial = generateSerial();
+        const newSerial = enteredSerial;
         const issueDate = todayISO();
         const expiryDate = addYearsISO(prev.settings.idValidityYears);
         dbApproveRenewal(target, newSerial, prev.settings.idValidityYears, currentUser.displayName).catch((e: any) =>
@@ -826,6 +867,13 @@ export default function App() {
         auditLog: appendAudit(prev, currentUser.displayName, `${ref} kimlik yenileme reddedildi.`),
       };
     });
+    if (decision === 'approved') {
+      setRenewalSerials((prev) => {
+        const next = { ...prev };
+        delete next[ref];
+        return next;
+      });
+    }
     showToast(
       decision === 'approved' ? `${ref} onaylandı.` : `${ref} reddedildi.`,
       decision === 'approved' ? 'success' : 'info'
@@ -2117,8 +2165,24 @@ export default function App() {
                                 }
                                 placeholder="Kimlik numarası girin"
                                 placeholderTextColor="#94a3b8"
-                                keyboardType="number-pad"
-                                          />
+                                autoCapitalize="characters"
+                              />
+                            </View>
+                            <View>
+                              <Text style={styles.label}>Verilecek Seri No *</Text>
+                              <TextInput
+                                style={styles.input}
+                                value={approvalSerials[a.ref] || ''}
+                                onChangeText={(val) =>
+                                  setApprovalSerials((prev) => ({
+                                    ...prev,
+                                    [a.ref]: val,
+                                  }))
+                                }
+                                placeholder="Seri numarası girin"
+                                placeholderTextColor="#94a3b8"
+                                autoCapitalize="characters"
+                              />
                             </View>
                             <View style={{ flexDirection: 'row', gap: 8 }}>
                               <Pressable
@@ -2186,19 +2250,37 @@ export default function App() {
                           {r.delivery} • {r.createdAt}
                         </Text>
                         {r.status === 'pending' && (
-                          <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
-                            <Pressable
-                              onPress={() => decideRenewal(r.ref, 'approved')}
-                              style={[styles.smallBtn, { backgroundColor: '#166534' }]}
-                            >
-                              <Text style={styles.smallBtnText}>Onayla</Text>
-                            </Pressable>
-                            <Pressable
-                              onPress={() => decideRenewal(r.ref, 'rejected')}
-                              style={[styles.smallBtn, { backgroundColor: '#b91c1c' }]}
-                            >
-                              <Text style={styles.smallBtnText}>Reddet</Text>
-                            </Pressable>
+                          <View style={{ gap: 8, marginTop: 8 }}>
+                            <View>
+                              <Text style={styles.label}>Yeni Seri No *</Text>
+                              <TextInput
+                                style={styles.input}
+                                value={renewalSerials[r.ref] || ''}
+                                onChangeText={(val) =>
+                                  setRenewalSerials((prev) => ({
+                                    ...prev,
+                                    [r.ref]: val,
+                                  }))
+                                }
+                                placeholder="Yeni seri numarası girin"
+                                placeholderTextColor="#94a3b8"
+                                autoCapitalize="characters"
+                              />
+                            </View>
+                            <View style={{ flexDirection: 'row', gap: 8 }}>
+                              <Pressable
+                                onPress={() => decideRenewal(r.ref, 'approved')}
+                                style={[styles.smallBtn, { backgroundColor: '#166534' }]}
+                              >
+                                <Text style={styles.smallBtnText}>Onayla</Text>
+                              </Pressable>
+                              <Pressable
+                                onPress={() => decideRenewal(r.ref, 'rejected')}
+                                style={[styles.smallBtn, { backgroundColor: '#b91c1c' }]}
+                              >
+                                <Text style={styles.smallBtnText}>Reddet</Text>
+                              </Pressable>
+                            </View>
                           </View>
                         )}
                       </View>
@@ -2575,6 +2657,16 @@ export default function App() {
                             }
                             autoCapitalize="characters"
                             placeholder="eyaletKodu|numara"
+                            placeholderTextColor="#94a3b8"
+                          />
+                          <TextInput
+                            style={[styles.input, { flex: 1 }]}
+                            value={convertAdminSerials[a.id] || ''}
+                            onChangeText={(val) =>
+                              setConvertAdminSerials((prev) => ({ ...prev, [a.id]: val }))
+                            }
+                            autoCapitalize="characters"
+                            placeholder="Seri No"
                             placeholderTextColor="#94a3b8"
                           />
                           <Pressable
