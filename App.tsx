@@ -55,6 +55,11 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<AdminAccount | null>(null);
   const [currentCitizen, setCurrentCitizen] = useState<Citizen | null>(null);
   const [newCitizenPassword, setNewCitizenPassword] = useState('');
+  const [citizenCurrentPass, setCitizenCurrentPass] = useState('');
+  const [citizenNewPass, setCitizenNewPass] = useState('');
+  const [adminCurrentPass, setAdminCurrentPass] = useState('');
+  const [adminNewPass, setAdminNewPass] = useState('');
+  const [convertAdminAckns, setConvertAdminAckns] = useState<Record<string, string>>({});
 
   // Toast / feedback banner
   const [banner, setBanner] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(
@@ -501,6 +506,134 @@ export default function App() {
     setCurrentCitizen(updatedCitizen);
     setNewCitizenPassword('');
     showToast('Kalıcı şifreniz kaydedildi. Tek seferlik şifre devre dışı bırakıldı.', 'success');
+  }
+
+  // Delete Citizen (Admin)
+  function handleDeleteCitizen(citizen: Citizen) {
+    if (!currentUser) return;
+    setState((prev) => ({
+      ...prev,
+      citizens: prev.citizens.filter((c) => c.ackn !== citizen.ackn),
+      auditLog: appendAudit(
+        prev,
+        currentUser.displayName,
+        `${citizen.fullName} (${citizen.ackn}) vatandaşlık kaydı silindi.`
+      ),
+    }));
+    showToast(`${citizen.fullName} silindi.`, 'info');
+  }
+
+  // Citizen changes their permanent password
+  function handleChangeCitizenPassword() {
+    if (!currentCitizen) return;
+    if (currentCitizen.password && citizenCurrentPass !== currentCitizen.password) {
+      showToast('Mevcut şifreniz hatalı.', 'error');
+      return;
+    }
+    if (citizenNewPass.trim().length < 4) {
+      showToast('Yeni şifreniz en az 4 karakter olmalıdır.', 'error');
+      return;
+    }
+    const nextPass = citizenNewPass.trim();
+    const updatedCitizen: Citizen = {
+      ...currentCitizen,
+      password: nextPass,
+      oneTimePassword: '',
+      mustChangePassword: false,
+    };
+    setState((prev) => ({
+      ...prev,
+      citizens: prev.citizens.map((c) =>
+        c.ackn === currentCitizen.ackn ? updatedCitizen : c
+      ),
+      auditLog: appendAudit(
+        prev,
+        currentCitizen.fullName,
+        `${currentCitizen.ackn} şifresini değiştirdi.`
+      ),
+    }));
+    setCurrentCitizen(updatedCitizen);
+    setCitizenCurrentPass('');
+    setCitizenNewPass('');
+    showToast('Şifreniz başarıyla güncellendi.', 'success');
+  }
+
+  // Admin changes their password
+  function handleChangeAdminPassword() {
+    if (!currentUser) return;
+    if (adminCurrentPass !== currentUser.password) {
+      showToast('Mevcut parolanız hatalı.', 'error');
+      return;
+    }
+    if (adminNewPass.trim().length < 4) {
+      showToast('Yeni parolanız en az 4 karakter olmalıdır.', 'error');
+      return;
+    }
+    const nextPass = adminNewPass.trim();
+    const updatedAdmin: AdminAccount = { ...currentUser, password: nextPass };
+    setState((prev) => ({
+      ...prev,
+      admins: prev.admins.map((a) => (a.id === currentUser.id ? updatedAdmin : a)),
+      auditLog: appendAudit(prev, currentUser.displayName, 'Yetkili hesap parolası değiştirildi.'),
+    }));
+    setCurrentUser(updatedAdmin);
+    setAdminCurrentPass('');
+    setAdminNewPass('');
+    showToast('Parolanız başarıyla güncellendi.', 'success');
+  }
+
+  // Convert Admin Account to Citizen Account
+  function handleConvertAdminToCitizen(admin: AdminAccount) {
+    if (!currentUser) return;
+    if (state.admins.length <= 1) {
+      showToast('Sistemdeki son yetkili hesap vatandaşa çevrilemez.', 'error');
+      return;
+    }
+    const ackn = (convertAdminAckns[admin.id] || '').trim();
+    if (!ID_NUMBER_REGEX.test(ackn)) {
+      showToast('Lütfen eyaletKodu|sayı biçiminde geçerli bir kimlik numarası girin.', 'error');
+      return;
+    }
+    if (state.citizens.some((c) => c.ackn === ackn)) {
+      showToast('Bu kimlik numarası zaten kayıtlı.', 'error');
+      return;
+    }
+    const newCitizen: Citizen = {
+      ackn,
+      fullName: admin.displayName,
+      motherName: '',
+      fatherName: '',
+      birthDate: todayISO(),
+      birthPlace: '',
+      region: state.regions[0]?.name || '',
+      serial: generateSerial(),
+      issueDate: todayISO(),
+      expiryDate: addYearsISO(state.settings.idValidityYears),
+      profession: admin.roleTitle || 'Vatandaş',
+      password: admin.password,
+      oneTimePassword: '',
+      mustChangePassword: false,
+    };
+    setState((prev) => ({
+      ...prev,
+      admins: prev.admins.filter((a) => a.id !== admin.id),
+      citizens: [newCitizen, ...prev.citizens],
+      auditLog: appendAudit(
+        prev,
+        currentUser.displayName,
+        `${admin.displayName} yetkili hesabı vatandaşa çevrildi. Kimlik No: ${ackn}`
+      ),
+    }));
+    setConvertAdminAckns((prev) => {
+      const next = { ...prev };
+      delete next[admin.id];
+      return next;
+    });
+    if (currentUser.id === admin.id) {
+      setCurrentUser(null);
+      setCurrentCitizen(newCitizen);
+    }
+    showToast(`${admin.displayName} vatandaşa çevrildi (${ackn}).`, 'success');
   }
 
   // Citizenship Decision
@@ -1467,7 +1600,7 @@ export default function App() {
                 Düzenleme: {currentCitizen.issueDate} • Son Geçerlilik: {currentCitizen.expiryDate}
               </Text>
             </View>
-            {currentCitizen.mustChangePassword && (
+            {currentCitizen.mustChangePassword ? (
               <View style={[styles.listItemCol, { backgroundColor: '#fffbeb', borderColor: '#fde68a', gap: 8 }]}>
                 <Text style={[styles.listItemTitle, { color: '#92400e' }]}>
                   Kalıcı Şifre Belirleyin
@@ -1485,6 +1618,29 @@ export default function App() {
                 />
                 <Pressable onPress={handleSetCitizenPassword} style={styles.primaryBtn}>
                   <Text style={styles.primaryBtnText}>Kalıcı Şifreyi Kaydet</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View style={[styles.listItemCol, { gap: 8 }]}>
+                <Text style={styles.listItemTitle}>Şifre Değiştir</Text>
+                <TextInput
+                  style={styles.input}
+                  value={citizenCurrentPass}
+                  onChangeText={setCitizenCurrentPass}
+                  secureTextEntry
+                  placeholder="Mevcut şifreniz"
+                  placeholderTextColor="#94a3b8"
+                />
+                <TextInput
+                  style={styles.input}
+                  value={citizenNewPass}
+                  onChangeText={setCitizenNewPass}
+                  secureTextEntry
+                  placeholder="Yeni şifreniz (en az 4 karakter)"
+                  placeholderTextColor="#94a3b8"
+                />
+                <Pressable onPress={handleChangeCitizenPassword} style={styles.secondaryBtn}>
+                  <Text style={styles.secondaryBtnText}>Şifreyi Güncelle</Text>
                 </Pressable>
               </View>
             )}
@@ -1904,6 +2060,12 @@ export default function App() {
                           >
                             <Text style={styles.secondaryBtnText}>Detay</Text>
                           </Pressable>
+                          <Pressable
+                            onPress={() => handleDeleteCitizen(c)}
+                            style={[styles.smallBtn, { backgroundColor: '#b91c1c' }]}
+                          >
+                            <Text style={styles.smallBtnText}>Sil</Text>
+                          </Pressable>
                         </View>
                       </View>
                     ))
@@ -2128,13 +2290,58 @@ export default function App() {
                     </Pressable>
                   </View>
                   {state.admins.map((a) => (
-                    <View key={a.id} style={styles.listItem}>
+                    <View key={a.id} style={styles.listItemCol}>
                       <View>
                         <Text style={styles.listItemTitle}>{a.displayName}</Text>
                         <Text style={styles.listItemSub}>{a.roleTitle}</Text>
                       </View>
+                      {state.admins.length > 1 && (
+                        <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }, { marginTop: 6 }]}>
+                          <TextInput
+                            style={[styles.input, { flex: 1 }]}
+                            value={convertAdminAckns[a.id] || ''}
+                            onChangeText={(val) =>
+                              setConvertAdminAckns((prev) => ({ ...prev, [a.id]: val }))
+                            }
+                            autoCapitalize="characters"
+                            placeholder="eyaletKodu|numara"
+                            placeholderTextColor="#94a3b8"
+                          />
+                          <Pressable
+                            onPress={() => handleConvertAdminToCitizen(a)}
+                            style={[styles.smallBtn, { backgroundColor: '#b45309', justifyContent: 'center' }]}
+                          >
+                            <Text style={styles.smallBtnText}>Vatandaşa Çevir</Text>
+                          </Pressable>
+                        </View>
+                      )}
                     </View>
                   ))}
+                </View>
+
+                {/* Admin Password Change */}
+                <View style={[styles.card, styles.formStack]}>
+                  <Text style={styles.cardTitle}>Şifremi Değiştir</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={adminCurrentPass}
+                    onChangeText={setAdminCurrentPass}
+                    secureTextEntry
+                    placeholder="Mevcut parolanız"
+                    placeholderTextColor="#94a3b8"
+                  />
+                  <TextInput
+                    style={styles.input}
+                    value={adminNewPass}
+                    onChangeText={setAdminNewPass}
+                    secureTextEntry
+                    placeholder="Yeni parolanız (en az 4 karakter)"
+                    placeholderTextColor="#94a3b8"
+                  />
+                  <Pressable onPress={handleChangeAdminPassword} style={styles.primaryBtn}>
+                    <Ionicons name="key-outline" size={16} color="#fff" />
+                    <Text style={styles.primaryBtnText}>Parolamı Güncelle</Text>
+                  </Pressable>
                 </View>
               </View>
             )}

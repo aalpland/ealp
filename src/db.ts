@@ -401,3 +401,13 @@ export async function dbSetCitizenPassword(ackn: string, newPassword: string): P
     .eq('ackn', ackn);
   if (error) throw error;
 }
+
+export async function dbDeleteCitizen(ackn: string, fullName: string, actor: string): Promise<void> {
+  const sb = client();
+  const { error } = await sb.from('citizens').delete().eq('ackn', ackn);
+  if (error) throw error;
+  await sb.from('audit_log').insert({
+    actor,
+    text: `${fullName} (${ackn}) vatandaşlık kaydı silindi.`,
+  });
+}
