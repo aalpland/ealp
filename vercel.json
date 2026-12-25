@@ -1,7 +1,7 @@
 {
-  "buildCommand": "npx expo export -p web",
-  "outputDirectory": "dist",
-  "installCommand": "npm install",
+  "installCommand": "echo skip",
+  "buildCommand": "echo skip",
+  "outputDirectory": "vercel-closed",
   "rewrites": [
     {
       "source": "/(.*)",
