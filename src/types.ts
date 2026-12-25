@@ -11,7 +11,6 @@ export interface CountrySettings {
   motto: string;
   announcement: string;
   taxRate: number;
-  citizenshipFee: number;
   idValidityYears: number;
   budget: number;
 }

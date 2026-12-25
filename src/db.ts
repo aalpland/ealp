@@ -28,7 +28,6 @@ function mapSettings(row: any): CountrySettings {
     motto: row?.motto || '',
     announcement: row?.announcement || '',
     taxRate: Number(row?.tax_rate ?? 0),
-    citizenshipFee: Number(row?.citizenship_fee ?? 0),
     idValidityYears: Number(row?.id_validity_years ?? 10),
     budget: Number(row?.budget ?? 0),
   };
@@ -229,7 +228,6 @@ export async function dbSaveSettings(settings: CountrySettings, actor: string): 
       motto: settings.motto,
       announcement: settings.announcement,
       tax_rate: settings.taxRate,
-      citizenship_fee: settings.citizenshipFee,
       id_validity_years: settings.idValidityYears,
       updated_at: new Date().toISOString(),
     })
@@ -298,11 +296,6 @@ export async function dbApproveCitizenship(
     })
     .eq('ref', app.ref);
   if (appErr) throw appErr;
-
-  await sb
-    .from('country_settings')
-    .update({ budget: settings.budget + Number(settings.citizenshipFee || 0) })
-    .eq('id', 1);
 
   await sb.from('audit_log').insert({
     actor,

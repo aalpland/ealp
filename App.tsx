@@ -27,7 +27,6 @@ import {
 } from './src/types';
 import {
   addYearsISO,
-  generateACKN,
   generateId,
   generateOneTimePassword,
   generateRef,
@@ -104,6 +103,7 @@ export default function App() {
   const [czFilter, setCzFilter] = useState<'all' | RequestStatus>('all');
   const [rnFilter, setRnFilter] = useState<'all' | RequestStatus>('all');
   const [registrySearch, setRegistrySearch] = useState('');
+  const [approvalAckns, setApprovalAckns] = useState<Record<string, string>>({});
 
   // Admin Country Settings Draft
   const [setCountryName, setSetCountryName] = useState('');
@@ -114,7 +114,6 @@ export default function App() {
   const [setMotto, setSetMotto] = useState('');
   const [setAnnouncement, setSetAnnouncement] = useState('');
   const [setTaxRate, setSetTaxRate] = useState('0');
-  const [setFee, setSetFee] = useState('0');
   const [setValidity, setSetValidity] = useState('10');
 
   // Add Region
@@ -159,7 +158,6 @@ export default function App() {
     setSetMotto(s.settings.motto);
     setSetAnnouncement(s.settings.announcement);
     setSetTaxRate(String(s.settings.taxRate));
-    setSetFee(String(s.settings.citizenshipFee));
     setSetValidity(String(s.settings.idValidityYears));
   }
 
@@ -489,12 +487,23 @@ export default function App() {
   // Citizenship Decision
   function decideCitizenship(ref: string, decision: 'approved' | 'rejected') {
     if (!currentUser) return;
+    const enteredAckn = (approvalAckns[ref] || '').trim();
+    if (decision === 'approved') {
+      if (!/^\d{11}$/.test(enteredAckn)) {
+        showToast('Onaylamadan önce 11 haneli geçerli bir kimlik numarası girin.', 'error');
+        return;
+      }
+      if (state.citizens.some((c) => c.ackn === enteredAckn)) {
+        showToast('Bu kimlik numarası zaten kayıtlı. Lütfen farklı bir numara girin.', 'error');
+        return;
+      }
+    }
     setState((prev) => {
       const target = prev.citizenshipApps.find((a) => a.ref === ref);
       if (!target || target.status !== 'pending') return prev;
 
       if (decision === 'approved') {
-        const ackn = generateACKN(prev.citizens);
+        const ackn = enteredAckn;
         const serial = generateSerial();
         const otp = generateOneTimePassword();
         const citizen: Citizen = {
@@ -526,10 +535,6 @@ export default function App() {
                 }
               : a
           ),
-          settings: {
-            ...prev.settings,
-            budget: prev.settings.budget + Number(prev.settings.citizenshipFee || 0),
-          },
           auditLog: appendAudit(
             prev,
             currentUser.displayName,
@@ -552,6 +557,13 @@ export default function App() {
         auditLog: appendAudit(prev, currentUser.displayName, `${ref} (${target.fullName}) reddedildi.`),
       };
     });
+    if (decision === 'approved') {
+      setApprovalAckns((prev) => {
+        const next = { ...prev };
+        delete next[ref];
+        return next;
+      });
+    }
     showToast(
       decision === 'approved' ? `${ref} onaylandı.` : `${ref} reddedildi.`,
       decision === 'approved' ? 'success' : 'info'
@@ -616,7 +628,6 @@ export default function App() {
   function handleSaveSettings() {
     if (!currentUser) return;
     const taxRate = Number(setTaxRate) || 0;
-    const citizenshipFee = Number(setFee) || 0;
     const idValidityYears = Math.max(1, Number(setValidity) || 10);
 
     setState((prev) => ({
@@ -631,7 +642,6 @@ export default function App() {
         motto: setMotto.trim(),
         announcement: setAnnouncement.trim(),
         taxRate,
-        citizenshipFee,
         idValidityYears,
       },
       auditLog: appendAudit(prev, currentUser.displayName, 'Ülke temel ayarları güncellendi.'),
@@ -1019,9 +1029,7 @@ export default function App() {
           <View style={styles.card}>
             <Text style={styles.pageHeading}>Vatandaşlık Kayıt Başvurusu</Text>
             <Text style={styles.pageSub}>
-              {state.settings.citizenshipFee > 0
-                ? `Başvuru harcı: ${state.settings.citizenshipFee} ${currencyLabel}`
-                : 'Başvuru harcı henüz tanımlanmadı.'}
+              Başvurunuz yetkili makam tarafından incelendikten sonra kimlik numaranız atanacaktır.
             </Text>
 
             <View style={styles.formStack}>
@@ -1682,19 +1690,38 @@ export default function App() {
                         </Text>
                         <Text style={styles.bodyTextSmall}>{a.statement}</Text>
                         {a.status === 'pending' && (
-                          <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
-                            <Pressable
-                              onPress={() => decideCitizenship(a.ref, 'approved')}
-                              style={[styles.smallBtn, { backgroundColor: '#166534' }]}
-                            >
-                              <Text style={styles.smallBtnText}>Onayla</Text>
-                            </Pressable>
-                            <Pressable
-                              onPress={() => decideCitizenship(a.ref, 'rejected')}
-                              style={[styles.smallBtn, { backgroundColor: '#b91c1c' }]}
-                            >
-                              <Text style={styles.smallBtnText}>Reddet</Text>
-                            </Pressable>
+                          <View style={{ gap: 8, marginTop: 8 }}>
+                            <View>
+                              <Text style={styles.label}>Verilecek Kimlik No (11 hane) *</Text>
+                              <TextInput
+                                style={styles.input}
+                                value={approvalAckns[a.ref] || ''}
+                                onChangeText={(val) =>
+                                  setApprovalAckns((prev) => ({
+                                    ...prev,
+                                    [a.ref]: val.replace(/\D/g, '').slice(0, 11),
+                                  }))
+                                }
+                                placeholder="11 haneli kimlik numarası girin"
+                                placeholderTextColor="#94a3b8"
+                                keyboardType="number-pad"
+                                maxLength={11}
+                              />
+                            </View>
+                            <View style={{ flexDirection: 'row', gap: 8 }}>
+                              <Pressable
+                                onPress={() => decideCitizenship(a.ref, 'approved')}
+                                style={[styles.smallBtn, { backgroundColor: '#166534' }]}
+                              >
+                                <Text style={styles.smallBtnText}>Onayla</Text>
+                              </Pressable>
+                              <Pressable
+                                onPress={() => decideCitizenship(a.ref, 'rejected')}
+                                style={[styles.smallBtn, { backgroundColor: '#b91c1c' }]}
+                              >
+                                <Text style={styles.smallBtnText}>Reddet</Text>
+                              </Pressable>
+                            </View>
                           </View>
                         )}
                       </View>
@@ -1924,15 +1951,6 @@ export default function App() {
                         style={styles.input}
                         value={setTaxRate}
                         onChangeText={setSetTaxRate}
-                        keyboardType="numeric"
-                      />
-                    </View>
-                    <View style={styles.fieldCol}>
-                      <Text style={styles.label}>Harç ({currencyLabel})</Text>
-                      <TextInput
-                        style={styles.input}
-                        value={setFee}
-                        onChangeText={setSetFee}
                         keyboardType="numeric"
                       />
                     </View>

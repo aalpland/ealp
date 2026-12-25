@@ -13,7 +13,6 @@ CREATE TABLE IF NOT EXISTS public.country_settings (
   motto TEXT NOT NULL DEFAULT '',
   announcement TEXT NOT NULL DEFAULT '',
   tax_rate NUMERIC(5,2) NOT NULL DEFAULT 0,
-  citizenship_fee NUMERIC(12,2) NOT NULL DEFAULT 0,
   id_validity_years INTEGER NOT NULL DEFAULT 10,
   budget NUMERIC(16,2) NOT NULL DEFAULT 0,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -150,7 +149,6 @@ AS '
 DECLARE
   v_app public.citizenship_apps%ROWTYPE;
   v_years INTEGER;
-  v_fee NUMERIC(12,2);
 BEGIN
   IF NOT public.is_admin() THEN
     RAISE EXCEPTION ''Yetkisiz islem'';
@@ -161,7 +159,7 @@ BEGIN
     RAISE EXCEPTION ''Bekleyen basvuru bulunamadi'';
   END IF;
 
-  SELECT id_validity_years, citizenship_fee INTO v_years, v_fee FROM public.country_settings WHERE id = 1;
+  SELECT id_validity_years INTO v_years FROM public.country_settings WHERE id = 1;
 
   INSERT INTO public.citizens (ackn, full_name, birth_date, birth_place, region, serial, issue_date, expiry_date, profession)
   VALUES (
@@ -181,11 +179,6 @@ BEGIN
       assigned_ackn = p_ackn,
       decision_note = p_actor || '' tarafından onaylandı. Kimlik No: '' || p_ackn
   WHERE ref = p_ref;
-
-  UPDATE public.country_settings
-  SET budget = budget + COALESCE(v_fee, 0),
-      updated_at = NOW()
-  WHERE id = 1;
 
   INSERT INTO public.audit_log (actor, text)
   VALUES (p_actor, p_ref || '' ('' || v_app.full_name || '') onaylandı. Kimlik No: '' || p_ackn);

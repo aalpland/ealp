@@ -14,7 +14,6 @@ export function createEmptyState(): AppState {
       motto: '',
       announcement: '',
       taxRate: 0,
-      citizenshipFee: 0,
       idValidityYears: 10,
       budget: 0,
     },
