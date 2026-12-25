@@ -15,7 +15,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { createEmptyState } from './src/storage';
-import { dbLoadPublicData } from './src/db';
+import { dbLoadPublicData, dbTestConnection } from './src/db';
 import {
   AdminAccount,
   AdminTab,
@@ -46,6 +46,7 @@ export default function App() {
 
   const [state, setState] = useState<AppState>(createEmptyState);
   const [hydrated, setHydrated] = useState(false);
+  const [supabaseErrorCode, setSupabaseErrorCode] = useState<string | null>(null);
 
   const [view, setView] = useState<AppView>('home');
   const [adminTab, setAdminTab] = useState<AdminTab>('overview');
@@ -131,26 +132,36 @@ export default function App() {
   const [newAdminUser, setNewAdminUser] = useState('');
   const [newAdminPass, setNewAdminPass] = useState('');
 
-  useEffect(() => {
-    dbLoadPublicData()
-      .then((pub) => {
-        setState((prev) => {
-          const next = {
-            ...prev,
-            settings: pub.settings,
-            regions: pub.regions,
-            decrees: pub.decrees,
-          };
-          syncSettingsDraft(next);
-          return next;
-        });
-      })
-      .catch(() => {
-        // Supabase erisilemiyorsa bos durumla devam edilir
-      })
-      .finally(() => {
-        setHydrated(true);
+  async function initializeApp() {
+    setHydrated(false);
+    setSupabaseErrorCode(null);
+    const health = await dbTestConnection();
+    if (!health.ok) {
+      setSupabaseErrorCode(health.errorCode || 'SB-CONN-ERR');
+      setHydrated(true);
+      return;
+    }
+    try {
+      const pub = await dbLoadPublicData();
+      setState((prev) => {
+        const next = {
+          ...prev,
+          settings: pub.settings,
+          regions: pub.regions,
+          decrees: pub.decrees,
+        };
+        syncSettingsDraft(next);
+        return next;
       });
+    } catch (err: any) {
+      setSupabaseErrorCode(err?.code ? `SB-${err.code}` : 'SB-LOAD-ERR');
+    } finally {
+      setHydrated(true);
+    }
+  }
+
+  useEffect(() => {
+    initializeApp();
   }, []);
 
   useEffect(() => {
@@ -787,6 +798,51 @@ export default function App() {
       <SafeAreaView style={styles.loadingScreen}>
         <ActivityIndicator size="large" color="#0c2340" />
         <Text style={{ marginTop: 12, color: '#334155', fontWeight: '600' }}>Yükleniyor...</Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (supabaseErrorCode) {
+    return (
+      <SafeAreaView style={styles.loadingScreen}>
+        <View
+          style={[
+            styles.card,
+            { maxWidth: 520, width: '90%', alignItems: 'center', gap: 14, padding: 28 },
+          ]}
+        >
+          <Ionicons name="cloud-offline-outline" size={44} color="#b91c1c" />
+          <Text
+            style={{
+              fontSize: 16,
+              fontWeight: '700',
+              color: '#0f172a',
+              textAlign: 'center',
+              lineHeight: 24,
+            }}
+          >
+            Supabase Bağlantısı Sağlanamadı. Lütfen Teknoloji Bakanlığı ile iletişime geçin veya iş
+            günleri içerisinde Teknoloji Bakanlığı ofisine gidin.
+          </Text>
+          <View
+            style={{
+              backgroundColor: '#fef2f2',
+              borderColor: '#fecaca',
+              borderWidth: 1,
+              borderRadius: 8,
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+            }}
+          >
+            <Text style={{ color: '#991b1b', fontWeight: '700', fontSize: 13 }}>
+              Hata Kodu: {supabaseErrorCode}
+            </Text>
+          </View>
+          <Pressable onPress={initializeApp} style={styles.primaryBtn}>
+            <Ionicons name="refresh" size={16} color="#fff" />
+            <Text style={styles.primaryBtnText}>Tekrar Dene</Text>
+          </Pressable>
+        </View>
       </SafeAreaView>
     );
   }

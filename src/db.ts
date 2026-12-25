@@ -18,6 +18,21 @@ function client() {
   return supabase;
 }
 
+export async function dbTestConnection(): Promise<{ ok: boolean; errorCode?: string }> {
+  if (!supabase) {
+    return { ok: false, errorCode: 'SB-CONFIG-MISSING' };
+  }
+  try {
+    const { error } = await supabase.from('country_settings').select('id').limit(1);
+    if (error) {
+      return { ok: false, errorCode: error.code ? `SB-${error.code}` : 'SB-QUERY-ERR' };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, errorCode: 'SB-NETWORK-ERR' };
+  }
+}
+
 function mapSettings(row: any): CountrySettings {
   return {
     countryName: row?.country_name || 'Alp Özgür Cumhuriyeti',
