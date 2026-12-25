@@ -32,8 +32,7 @@ CREATE TABLE IF NOT EXISTS public.regions (
 CREATE TABLE IF NOT EXISTS public.admins (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   auth_user_id UUID UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
-  username TEXT NOT NULL UNIQUE,
-  display_name TEXT NOT NULL,
+  display_name TEXT NOT NULL UNIQUE,
   role_title TEXT NOT NULL DEFAULT 'Yetkili',
   is_super_admin BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

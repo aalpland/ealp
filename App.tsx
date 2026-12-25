@@ -96,9 +96,8 @@ export default function App() {
 
   // Admin Login / First-time Setup
   const [setupDisplayName, setSetupDisplayName] = useState('');
-  const [setupUsername, setSetupUsername] = useState('');
   const [setupPassword, setSetupPassword] = useState('');
-  const [loginUsername, setLoginUsername] = useState('');
+  const [loginId, setLoginId] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
 
   // Admin Filters & Search
@@ -129,7 +128,6 @@ export default function App() {
   // Add Additional Admin
   const [newAdminName, setNewAdminName] = useState('');
   const [newAdminRole, setNewAdminRole] = useState('');
-  const [newAdminUser, setNewAdminUser] = useState('');
   const [newAdminPass, setNewAdminPass] = useState('');
 
   async function initializeApp() {
@@ -358,13 +356,12 @@ export default function App() {
 
   // First-time Admin Setup
   function handleCreateFirstAdmin() {
-    if (!setupDisplayName.trim() || !setupUsername.trim() || setupPassword.length < 4) {
-      showToast('Lütfen ad, kullanıcı adı ve en az 4 karakterli parola girin.', 'error');
+    if (!setupDisplayName.trim() || setupPassword.length < 4) {
+      showToast('Lütfen yetkili adı ve en az 4 karakterli parola girin.', 'error');
       return;
     }
     const admin: AdminAccount = {
       id: generateId(),
-      username: setupUsername.trim(),
       password: setupPassword,
       displayName: setupDisplayName.trim(),
       roleTitle: 'Kurucu Yönetici',
@@ -378,23 +375,22 @@ export default function App() {
     setCurrentUser(admin);
     syncSettingsDraft(state);
     setSetupDisplayName('');
-    setSetupUsername('');
     setSetupPassword('');
     showToast('Yetkili hesap oluşturuldu ve oturum açıldı.', 'success');
   }
 
   // Unified e-Alp Girişi (yetkili ise Ülke Yönetim Panelini, vatandaş ise Vatandaş Hesabını açar)
   function handleEAlpLogin() {
-    const idInput = loginUsername.trim();
+    const idInput = loginId.trim();
     const passInput = loginPassword;
 
     const acc = state.admins.find(
-      (a) => a.username === idInput && a.password === passInput
+      (a) => a.displayName === idInput && a.password === passInput
     );
     if (acc) {
       setCurrentCitizen(null);
       setCurrentUser(acc);
-      setLoginUsername('');
+      setLoginId('');
       setLoginPassword('');
       syncSettingsDraft(state);
       setState((prev) => ({
@@ -413,7 +409,7 @@ export default function App() {
       if (hasOtp && passInput === ct.oneTimePassword) {
         setCurrentUser(null);
         setCurrentCitizen(ct);
-        setLoginUsername('');
+        setLoginId('');
         setLoginPassword('');
         showToast('Tek seferlik şifre doğrulandı. Lütfen yeni şifrenizi belirleyin.', 'info');
         return;
@@ -422,7 +418,7 @@ export default function App() {
       if (hasPerm && passInput === ct.password) {
         setCurrentUser(null);
         setCurrentCitizen(ct);
-        setLoginUsername('');
+        setLoginId('');
         setLoginPassword('');
         showToast(`Hoş geldiniz, ${ct.fullName}`, 'success');
         return;
@@ -738,17 +734,16 @@ export default function App() {
 
   // Add Extra Admin Account
   function handleAddAdmin() {
-    if (!currentUser || !newAdminName.trim() || !newAdminUser.trim() || newAdminPass.length < 4) {
-      showToast('Lütfen ad, kullanıcı adı ve en az 4 karakterli parola girin.', 'error');
+    if (!currentUser || !newAdminName.trim() || newAdminPass.length < 4) {
+      showToast('Lütfen yetkili adı ve en az 4 karakterli parola girin.', 'error');
       return;
     }
-    if (state.admins.some((a) => a.username === newAdminUser.trim())) {
-      showToast('Bu kullanıcı adı zaten kayıtlı.', 'error');
+    if (state.admins.some((a) => a.displayName === newAdminName.trim())) {
+      showToast('Bu yetkili adı zaten kayıtlı.', 'error');
       return;
     }
     const acc: AdminAccount = {
       id: generateId(),
-      username: newAdminUser.trim(),
       password: newAdminPass,
       displayName: newAdminName.trim(),
       roleTitle: newAdminRole.trim() || 'Yetkili',
@@ -757,11 +752,10 @@ export default function App() {
     setState((prev) => ({
       ...prev,
       admins: [...prev.admins, acc],
-      auditLog: appendAudit(prev, currentUser.displayName, `Yeni yetkili hesap eklendi: ${acc.username}`),
+      auditLog: appendAudit(prev, currentUser.displayName, `Yeni yetkili hesap eklendi: ${acc.displayName}`),
     }));
     setNewAdminName('');
     setNewAdminRole('');
-    setNewAdminUser('');
     setNewAdminPass('');
     showToast(`Yetkili eklendi: ${acc.displayName}`, 'success');
   }
@@ -1530,17 +1524,6 @@ export default function App() {
                   />
                 </View>
                 <View>
-                  <Text style={styles.label}>Kullanıcı Adı *</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={setupUsername}
-                    onChangeText={setSetupUsername}
-                    autoCapitalize="none"
-                    placeholder="Kullanıcı adı"
-                    placeholderTextColor="#94a3b8"
-                  />
-                </View>
-                <View>
                   <Text style={styles.label}>Parola * (en az 4 karakter)</Text>
                   <TextInput
                     style={styles.input}
@@ -1570,13 +1553,13 @@ export default function App() {
                 </View>
 
                 <View>
-                  <Text style={styles.label}>Kullanıcı Adı veya Kimlik No</Text>
+                  <Text style={styles.label}>Yetkili Adı veya Kimlik No</Text>
                   <TextInput
                     style={styles.input}
-                    value={loginUsername}
-                    onChangeText={setLoginUsername}
+                    value={loginId}
+                    onChangeText={setLoginId}
                     autoCapitalize="none"
-                    placeholder="Kullanıcı adı veya 11 haneli no"
+                    placeholder="Yetkili adı veya 11 haneli no"
                     placeholderTextColor="#94a3b8"
                   />
                 </View>
@@ -2134,14 +2117,6 @@ export default function App() {
                   <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
                     <TextInput
                       style={[styles.input, { flex: 1 }]}
-                      value={newAdminUser}
-                      onChangeText={setNewAdminUser}
-                      autoCapitalize="none"
-                      placeholder="Kullanıcı adı"
-                      placeholderTextColor="#94a3b8"
-                    />
-                    <TextInput
-                      style={[styles.input, { flex: 1 }]}
                       value={newAdminPass}
                       onChangeText={setNewAdminPass}
                       secureTextEntry
@@ -2156,9 +2131,7 @@ export default function App() {
                     <View key={a.id} style={styles.listItem}>
                       <View>
                         <Text style={styles.listItemTitle}>{a.displayName}</Text>
-                        <Text style={styles.listItemSub}>
-                          @{a.username} • {a.roleTitle}
-                        </Text>
+                        <Text style={styles.listItemSub}>{a.roleTitle}</Text>
                       </View>
                     </View>
                   ))}

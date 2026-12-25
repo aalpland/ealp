@@ -23,7 +23,6 @@ export interface Region {
 
 export interface AdminAccount {
   id: string;
-  username: string;
   password: string;
   displayName: string;
   roleTitle: string;
