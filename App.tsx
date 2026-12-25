@@ -104,6 +104,7 @@ export default function App() {
   // Admin Login / First-time Setup
   const [setupDisplayName, setSetupDisplayName] = useState('');
   const [setupAckn, setSetupAckn] = useState('');
+  const [setupRole, setSetupRole] = useState('');
   const [setupPassword, setSetupPassword] = useState('');
   const [loginId, setLoginId] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -364,8 +365,16 @@ export default function App() {
 
   // First-time Admin Setup
   function handleCreateFirstAdmin() {
-    if (!setupDisplayName.trim() || !ID_NUMBER_REGEX.test(setupAckn.trim()) || setupPassword.length < 4) {
-      showToast('Lütfen ad soyad, eyaletKodu|sayı biçiminde kimlik numarası ve en az 4 karakterli şifre girin.', 'error');
+    if (
+      !setupDisplayName.trim() ||
+      !ID_NUMBER_REGEX.test(setupAckn.trim()) ||
+      !setupRole.trim() ||
+      setupPassword.length < 4
+    ) {
+      showToast(
+        'Lütfen ad soyad, eyaletKodu|sayı biçiminde kimlik numarası, rol ve en az 4 karakterli şifre girin.',
+        'error'
+      );
       return;
     }
     const admin: AdminAccount = {
@@ -373,7 +382,7 @@ export default function App() {
       ackn: setupAckn.trim(),
       password: setupPassword,
       displayName: setupDisplayName.trim(),
-      roleTitle: 'Kurucu Yönetici',
+      roleTitle: setupRole.trim(),
       isSuperAdmin: true,
     };
     setState((prev) => ({
@@ -385,6 +394,7 @@ export default function App() {
     syncSettingsDraft(state);
     setSetupDisplayName('');
     setSetupAckn('');
+    setSetupRole('');
     setSetupPassword('');
     showToast('Yetkili hesap oluşturuldu ve oturum açıldı.', 'success');
   }
@@ -1691,6 +1701,16 @@ export default function App() {
                     onChangeText={setSetupAckn}
                     autoCapitalize="characters"
                     placeholder="eyaletKodu|numara"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+                <View>
+                  <Text style={styles.label}>Rol / Görev Unvanı *</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={setupRole}
+                    onChangeText={setSetupRole}
+                    placeholder="Örn: Cumhurbaşkanı, Bakan"
                     placeholderTextColor="#94a3b8"
                   />
                 </View>
