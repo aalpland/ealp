@@ -14,7 +14,8 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { createEmptyState, loadAppState, saveAppState } from './src/storage';
+import { createEmptyState } from './src/storage';
+import { dbLoadPublicData } from './src/db';
 import {
   AdminAccount,
   AdminTab,
@@ -131,17 +132,26 @@ export default function App() {
   const [newAdminPass, setNewAdminPass] = useState('');
 
   useEffect(() => {
-    loadAppState().then((loaded) => {
-      setState(loaded);
-      syncSettingsDraft(loaded);
-      setHydrated(true);
-    });
+    dbLoadPublicData()
+      .then((pub) => {
+        setState((prev) => {
+          const next = {
+            ...prev,
+            settings: pub.settings,
+            regions: pub.regions,
+            decrees: pub.decrees,
+          };
+          syncSettingsDraft(next);
+          return next;
+        });
+      })
+      .catch(() => {
+        // Supabase erisilemiyorsa bos durumla devam edilir
+      })
+      .finally(() => {
+        setHydrated(true);
+      });
   }, []);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    saveAppState(state);
-  }, [state, hydrated]);
 
   useEffect(() => {
     if (!banner) return;
