@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS public.admins (
 );
 
 CREATE TABLE IF NOT EXISTS public.citizens (
-  ackn CHAR(11) PRIMARY KEY CHECK (ackn ~ '^[0-9]{11}$'),
+  ackn TEXT PRIMARY KEY CHECK (ackn ~ '^[[:alpha:]]+\|[0-9]+$'),
   full_name TEXT NOT NULL,
   birth_date DATE NOT NULL,
   birth_place TEXT NOT NULL DEFAULT '',
@@ -65,13 +65,13 @@ CREATE TABLE IF NOT EXISTS public.citizenship_apps (
   statement TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
   decision_note TEXT NOT NULL DEFAULT '',
-  assigned_ackn CHAR(11) REFERENCES public.citizens(ackn) ON DELETE SET NULL,
+  assigned_ackn TEXT REFERENCES public.citizens(ackn) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS public.renewal_requests (
   ref TEXT PRIMARY KEY,
-  ackn CHAR(11) NOT NULL,
+  ackn TEXT NOT NULL,
   full_name TEXT NOT NULL,
   region TEXT NOT NULL,
   reason TEXT NOT NULL,
@@ -137,7 +137,7 @@ CREATE POLICY "audit_admin_all" ON public.audit_log FOR ALL USING (public.is_adm
 
 CREATE OR REPLACE FUNCTION public.approve_citizenship(
   p_ref TEXT,
-  p_ackn CHAR(11),
+  p_ackn TEXT,
   p_serial TEXT,
   p_actor TEXT
 )

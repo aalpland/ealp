@@ -36,6 +36,8 @@ import {
   todayISO,
 } from './src/utils';
 
+const ID_NUMBER_REGEX = /^[A-Za-zÇĞİÖŞÜçğıöşü]+\|\d+$/;
+
 const DELIVERY_OPTIONS = [
   'Nüfus Müdürlüğünden Teslim',
 ];
@@ -270,8 +272,8 @@ export default function App() {
 
   // Submit ID Renewal Request
   function handleRenewalSubmit() {
-    if (!/^\d{11}$/.test(rnAckn.trim())) {
-      showToast('Kimlik numarası tam olarak 11 haneli rakam olmalıdır.', 'error');
+    if (!ID_NUMBER_REGEX.test(rnAckn.trim())) {
+      showToast('Kimlik numarası eyaletKodu|sayı biçiminde olmalıdır.', 'error');
       return;
     }
     if (!rnFullName.trim()) {
@@ -506,8 +508,8 @@ export default function App() {
     if (!currentUser) return;
     const enteredAckn = (approvalAckns[ref] || '').trim();
     if (decision === 'approved') {
-      if (!/^\d{11}$/.test(enteredAckn)) {
-        showToast('Onaylamadan önce 11 haneli geçerli bir kimlik numarası girin.', 'error');
+      if (!ID_NUMBER_REGEX.test(enteredAckn)) {
+        showToast('Onaylamadan önce eyaletKodu|sayı biçiminde geçerli bir kimlik numarası girin.', 'error');
         return;
       }
       if (state.citizens.some((c) => c.ackn === enteredAckn)) {
@@ -1016,7 +1018,7 @@ export default function App() {
                     </View>
                     <Text style={styles.serviceTitle}>Başvuru Sorgulama</Text>
                     <Text style={styles.serviceDesc}>
-                      Takip kodunuz veya 11 haneli kimlik numaranızla durumunuzu öğrenin.
+                      Takip kodunuz veya kimlik numaranızla durumunuzu öğrenin.
                     </Text>
                   </Pressable>
                 </>
@@ -1249,14 +1251,13 @@ export default function App() {
 
               <View style={styles.formStack}>
                 <View>
-                  <Text style={styles.label}>Kimlik Numarası (11 Hane) *</Text>
+                  <Text style={styles.label}>Kimlik Numarası (eyaletKodu|numara) *</Text>
                   <TextInput
                     style={styles.input}
                     value={rnAckn}
                     onChangeText={setRnAckn}
                     keyboardType="numeric"
-                    maxLength={11}
-                    placeholder="11 haneli kimlik numarası"
+                    placeholder="eyaletKodu|numara"
                     placeholderTextColor="#94a3b8"
                   />
                 </View>
@@ -1352,7 +1353,7 @@ export default function App() {
             <View style={styles.card}>
               <Text style={styles.pageHeading}>Başvuru ve Kimlik Sorgulama</Text>
               <Text style={styles.pageSub}>
-                Vatandaşlık takip kodu, kimlik yenileme kodu veya 11 haneli kimlik numaranızı girin.
+                Vatandaşlık takip kodu, kimlik yenileme kodu veya kimlik numaranızı girin.
               </Text>
               <View style={[styles.fieldRow, { flexDirection: 'row', marginTop: 12 }]}>
                 <TextInput
@@ -1360,7 +1361,7 @@ export default function App() {
                   value={trackInput}
                   onChangeText={setTrackInput}
                   autoCapitalize="characters"
-                  placeholder="ALP-YYYY-XXXX, KY-YYYY-XXXX veya 11 haneli no"
+                  placeholder="Takip kodu veya eyaletKodu|numara"
                   placeholderTextColor="#94a3b8"
                 />
                 <Pressable onPress={handleTrackLookup} style={styles.inlineBtn}>
@@ -1548,7 +1549,7 @@ export default function App() {
                     e-Alp Girişi
                   </Text>
                   <Text style={[styles.pageSub, { textAlign: 'center' }]}>
-                    Yetkili hesapla giriş yaptığınızda Ülke Yönetim Paneli otomatik açılır. Vatandaşlar 11 haneli kimlik numarasıyla girebilir.
+                    Yetkili hesapla giriş yaptığınızda Ülke Yönetim Paneli otomatik açılır. Vatandaşlar kimlik numarasıyla girebilir.
                   </Text>
                 </View>
 
@@ -1559,7 +1560,7 @@ export default function App() {
                     value={loginId}
                     onChangeText={setLoginId}
                     autoCapitalize="none"
-                    placeholder="Yetkili adı veya 11 haneli no"
+                    placeholder="Yetkili adı veya eyaletKodu|numara"
                     placeholderTextColor="#94a3b8"
                   />
                 </View>
@@ -1741,21 +1742,20 @@ export default function App() {
                         {a.status === 'pending' && (
                           <View style={{ gap: 8, marginTop: 8 }}>
                             <View>
-                              <Text style={styles.label}>Verilecek Kimlik No (11 hane) *</Text>
+                              <Text style={styles.label}>Verilecek Kimlik No (eyaletKodu|numara) *</Text>
                               <TextInput
                                 style={styles.input}
                                 value={approvalAckns[a.ref] || ''}
                                 onChangeText={(val) =>
                                   setApprovalAckns((prev) => ({
                                     ...prev,
-                                    [a.ref]: val.replace(/\D/g, '').slice(0, 11),
+                                    [a.ref]: val,
                                   }))
                                 }
-                                placeholder="11 haneli kimlik numarası girin"
+                                placeholder="Kimlik numarası girin"
                                 placeholderTextColor="#94a3b8"
                                 keyboardType="number-pad"
-                                maxLength={11}
-                              />
+                                          />
                             </View>
                             <View style={{ flexDirection: 'row', gap: 8 }}>
                               <Pressable
