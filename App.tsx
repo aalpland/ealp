@@ -39,6 +39,7 @@ import {
   dbSubmitRenewal,
   dbTestConnection,
   dbUpdateAdminPassword,
+  dbUpdateRegion,
 } from './src/db';
 import {
   AdminAccount,
@@ -153,6 +154,9 @@ export default function App() {
   // Add Region
   const [newRegionName, setNewRegionName] = useState('');
   const [newRegionCenter, setNewRegionCenter] = useState('');
+  const [editingRegionId, setEditingRegionId] = useState<string | null>(null);
+  const [editRegionName, setEditRegionName] = useState('');
+  const [editRegionCenter, setEditRegionCenter] = useState('');
 
   // Add Decree
   const [newDecreeTitle, setNewDecreeTitle] = useState('');
@@ -885,6 +889,35 @@ export default function App() {
     }));
     dbDeleteRegion(id, name, currentUser.displayName).catch((e: any) => showToast(`Supabase hatası: ${e?.message || e}`, 'error'));
     showToast(`Bölge kaldırıldı: ${name}`, 'info');
+  }
+
+  function handleStartEditRegion(r: { id: string; name: string; center: string }) {
+    setEditingRegionId(r.id);
+    setEditRegionName(r.name);
+    setEditRegionCenter(r.center);
+  }
+
+  function handleUpdateRegion() {
+    if (!currentUser || !editingRegionId) return;
+    const name = editRegionName.trim();
+    const center = editRegionCenter.trim();
+    if (!name) {
+      showToast('Lütfen bölge / eyalet adını girin.', 'error');
+      return;
+    }
+    const id = editingRegionId;
+    setState((prev) => ({
+      ...prev,
+      regions: prev.regions.map((r) => (r.id === id ? { ...r, name, center } : r)),
+      auditLog: appendAudit(prev, currentUser.displayName, `Bölge güncellendi: ${name}`),
+    }));
+    dbUpdateRegion(id, name, center, currentUser.displayName).catch((e: any) =>
+      showToast(`Supabase hatası: ${e?.message || e}`, 'error')
+    );
+    setEditingRegionId(null);
+    setEditRegionName('');
+    setEditRegionCenter('');
+    showToast(`Bölge güncellendi: ${name}`, 'success');
   }
 
   // Add / Remove Decree
@@ -2396,14 +2429,50 @@ export default function App() {
                     </Pressable>
                   </View>
                   {state.regions.map((r) => (
-                    <View key={r.id} style={styles.listItem}>
-                      <View>
-                        <Text style={styles.listItemTitle}>{r.name}</Text>
-                        {!!r.center && <Text style={styles.listItemSub}>Merkez: {r.center}</Text>}
-                      </View>
-                      <Pressable onPress={() => handleDeleteRegion(r.id, r.name)}>
-                        <Ionicons name="trash-outline" size={18} color="#b91c1c" />
-                      </Pressable>
+                    <View key={r.id} style={styles.listItemCol}>
+                      {editingRegionId === r.id ? (
+                        <View style={{ gap: 8 }}>
+                          <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                            <TextInput
+                              style={[styles.input, { flex: 1 }]}
+                              value={editRegionName}
+                              onChangeText={setEditRegionName}
+                              placeholder="Bölge / eyalet adı"
+                              placeholderTextColor="#94a3b8"
+                            />
+                            <TextInput
+                              style={[styles.input, { flex: 1 }]}
+                              value={editRegionCenter}
+                              onChangeText={setEditRegionCenter}
+                              placeholder="Merkez şehir (isteğe bağlı)"
+                              placeholderTextColor="#94a3b8"
+                            />
+                          </View>
+                          <View style={{ flexDirection: 'row', gap: 8 }}>
+                            <Pressable onPress={handleUpdateRegion} style={[styles.smallBtn, { backgroundColor: '#166534' }]}>
+                              <Text style={styles.smallBtnText}>Kaydet</Text>
+                            </Pressable>
+                            <Pressable onPress={() => setEditingRegionId(null)} style={styles.secondaryBtn}>
+                              <Text style={styles.secondaryBtnText}>İptal</Text>
+                            </Pressable>
+                          </View>
+                        </View>
+                      ) : (
+                        <View style={styles.rowBetween}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.listItemTitle}>{r.name}</Text>
+                            {!!r.center && <Text style={styles.listItemSub}>Merkez: {r.center}</Text>}
+                          </View>
+                          <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+                            <Pressable onPress={() => handleStartEditRegion(r)}>
+                              <Ionicons name="create-outline" size={18} color="#0c2340" />
+                            </Pressable>
+                            <Pressable onPress={() => handleDeleteRegion(r.id, r.name)}>
+                              <Ionicons name="trash-outline" size={18} color="#b91c1c" />
+                            </Pressable>
+                          </View>
+                        </View>
+                      )}
                     </View>
                   ))}
                 </View>

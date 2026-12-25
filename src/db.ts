@@ -315,6 +315,20 @@ export async function dbAddRegion(region: Region, actor: string): Promise<void> 
   await logAudit(actor, `Yeni bölge eklendi: ${region.name}`);
 }
 
+export async function dbUpdateRegion(
+  id: string,
+  name: string,
+  center: string,
+  actor: string
+): Promise<void> {
+  const { error } = await client()
+    .from('regions')
+    .update({ name, center })
+    .eq('id', id);
+  if (error) throw error;
+  await logAudit(actor, `Bölge güncellendi: ${name}`);
+}
+
 export async function dbDeleteRegion(id: string, name: string, actor: string): Promise<void> {
   const { error } = await client().from('regions').delete().eq('id', id);
   if (error) throw error;
