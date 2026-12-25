@@ -60,6 +60,24 @@ import {
   todayISO,
 } from './src/utils';
 
+import appConfig from './app.json';
+
+const APP_VERSION = appConfig.expo.version || '1.0.0';
+const UPDATE_URL = 'https://alpland-ealp.vercel.app';
+
+function isVersionOlder(current: string, latest: string): boolean {
+  const curParts = current.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const latParts = latest.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const maxLen = Math.max(curParts.length, latParts.length);
+  for (let i = 0; i < maxLen; i += 1) {
+    const c = curParts[i] ?? 0;
+    const l = latParts[i] ?? 0;
+    if (c < l) return true;
+    if (c > l) return false;
+  }
+  return false;
+}
+
 const ID_NUMBER_REGEX = /^[A-Za-zÇĞİÖŞÜçğıöşü]+\|\d+$/;
 
 const DELIVERY_OPTIONS = [
@@ -73,6 +91,7 @@ export default function App() {
   const [state, setState] = useState<AppState>(createEmptyState);
   const [hydrated, setHydrated] = useState(false);
   const [supabaseErrorCode, setSupabaseErrorCode] = useState<string | null>(null);
+  const [updateRequiredVersion, setUpdateRequiredVersion] = useState<string | null>(null);
 
   const [view, setView] = useState<AppView>('home');
   const [adminTab, setAdminTab] = useState<AdminTab>('overview');
@@ -174,9 +193,19 @@ export default function App() {
   async function initializeApp() {
     setHydrated(false);
     setSupabaseErrorCode(null);
+    setUpdateRequiredVersion(null);
     const health = await dbTestConnection();
     if (!health.ok) {
       setSupabaseErrorCode(health.errorCode || 'SB-CONN-ERR');
+      setHydrated(true);
+      return;
+    }
+    if (
+      Platform.OS === 'android' &&
+      health.appVersion &&
+      isVersionOlder(APP_VERSION, health.appVersion)
+    ) {
+      setUpdateRequiredVersion(health.appVersion);
       setHydrated(true);
       return;
     }
@@ -1136,6 +1165,59 @@ export default function App() {
       <SafeAreaView style={styles.loadingScreen}>
         <ActivityIndicator size="large" color="#0c2340" />
         <Text style={{ marginTop: 12, color: '#334155', fontWeight: '600' }}>Yükleniyor...</Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (updateRequiredVersion) {
+    return (
+      <SafeAreaView style={styles.loadingScreen}>
+        <View
+          style={[
+            styles.card,
+            { maxWidth: 520, width: '90%', alignItems: 'center', gap: 14, padding: 28 },
+          ]}
+        >
+          <Ionicons name="arrow-up-circle-outline" size={44} color="#b45309" />
+          <Text
+            style={{
+              fontSize: 16,
+              fontWeight: '700',
+              color: '#0f172a',
+              textAlign: 'center',
+              lineHeight: 24,
+            }}
+          >
+            Sürümünüz güncel değil. Lütfen alpland-ealp.vercel.app üzerinden yeni sürümü indirin.
+          </Text>
+          <View
+            style={{
+              backgroundColor: '#fffbeb',
+              borderColor: '#fde68a',
+              borderWidth: 1,
+              borderRadius: 8,
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+            }}
+          >
+            <Text style={{ color: '#92400e', fontWeight: '700', fontSize: 13 }}>
+              Mevcut: v{APP_VERSION} • Güncel: v{updateRequiredVersion}
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <Pressable
+              onPress={() => Linking.openURL(UPDATE_URL)}
+              style={[styles.primaryBtn, { backgroundColor: '#166534' }]}
+            >
+              <Ionicons name="download-outline" size={16} color="#fff" />
+              <Text style={styles.primaryBtnText}>Siteyi Aç</Text>
+            </Pressable>
+            <Pressable onPress={initializeApp} style={styles.primaryBtn}>
+              <Ionicons name="refresh" size={16} color="#fff" />
+              <Text style={styles.primaryBtnText}>Tekrar Dene</Text>
+            </Pressable>
+          </View>
+        </View>
       </SafeAreaView>
     );
   }

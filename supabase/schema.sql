@@ -24,6 +24,7 @@ CREATE TABLE public.country_settings (
   tax_rate NUMERIC(5,2) NOT NULL DEFAULT 0,
   id_validity_years INTEGER NOT NULL DEFAULT 10,
   budget NUMERIC(16,2) NOT NULL DEFAULT 0,
+  app_version TEXT NOT NULL DEFAULT '1.1.0',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

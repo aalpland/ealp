@@ -19,16 +19,37 @@ function client() {
   return supabase;
 }
 
-export async function dbTestConnection(): Promise<{ ok: boolean; errorCode?: string }> {
+export async function dbTestConnection(): Promise<{
+  ok: boolean;
+  errorCode?: string;
+  appVersion?: string;
+}> {
   if (!supabase) {
     return { ok: false, errorCode: 'SB-CONFIG-MISSING' };
   }
   try {
-    const { error } = await supabase.from('country_settings').select('id').limit(1);
+    const { data, error } = await supabase
+      .from('country_settings')
+      .select('id, app_version')
+      .limit(1);
     if (error) {
+      if (error.code === '42703') {
+        const fallback = await supabase.from('country_settings').select('id').limit(1);
+        if (fallback.error) {
+          return {
+            ok: false,
+            errorCode: fallback.error.code ? `SB-${fallback.error.code}` : 'SB-QUERY-ERR',
+          };
+        }
+        return { ok: true };
+      }
       return { ok: false, errorCode: error.code ? `SB-${error.code}` : 'SB-QUERY-ERR' };
     }
-    return { ok: true };
+    const rawVersion = data?.[0]?.app_version;
+    return {
+      ok: true,
+      appVersion: typeof rawVersion === 'string' && rawVersion.trim() ? rawVersion.trim() : undefined,
+    };
   } catch {
     return { ok: false, errorCode: 'SB-NETWORK-ERR' };
   }
