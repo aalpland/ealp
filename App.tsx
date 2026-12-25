@@ -1590,12 +1590,12 @@ export default function App() {
                     <Ionicons name="logo-android" size={24} color="#166534" />
                   </View>
                   <View style={{ flex: 1, gap: 4 }}>
-                    <Text style={styles.cardTitle}>EAlp Android Uygulaması (v1.1.0)</Text>
+                    <Text style={styles.cardTitle}>EAlp Android Uygulaması (v1.2.0)</Text>
                     <Text style={styles.listItemSub}>
                       Resmi Android APK dosyasını indirip cihazınıza doğrudan kurabilirsiniz.
                     </Text>
                     <Text style={styles.bodyTextSmall}>
-                      v1.1.0: Seri numarası artık yetkili makam tarafından belirleniyor; mobilde kimlik no klavye girişi ve Android 15 açılış çökmesi düzeltildi.
+                      v1.2.0: Yetkili üyeler arası canlı sohbet eklendi; açılışta veritabanı sürüm kontrolü aktif.
                     </Text>
                   </View>
                 </View>
@@ -1606,7 +1606,7 @@ export default function App() {
                   style={[styles.primaryBtn, { backgroundColor: '#166534' }]}
                 >
                   <Ionicons name="download-outline" size={16} color="#fff" />
-                  <Text style={styles.primaryBtnText}>APK İndir (v1.1.0)</Text>
+                  <Text style={styles.primaryBtnText}>APK İndir (v1.2.0)</Text>
                 </Pressable>
               </View>
             )}
