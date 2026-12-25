@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import {
   AdminAccount,
+  AdminMessage,
   AppState,
   AuditEntry,
   Citizen,
@@ -125,6 +126,17 @@ function mapRenewal(row: any): RenewalRequest {
   };
 }
 
+function mapAdminMessage(row: any): AdminMessage {
+  return {
+    id: row.id,
+    senderId: row.sender_id,
+    senderName: row.sender_name,
+    senderRole: row.sender_role || 'Yetkili',
+    content: row.content,
+    createdAt: row.created_at,
+  };
+}
+
 function mapAdmin(row: any): AdminAccount {
   return {
     id: row.id,
@@ -147,7 +159,7 @@ async function logAudit(actor: string, text: string): Promise<void> {
 
 export async function dbLoadAllData(): Promise<AppState> {
   const sb = client();
-  const [setRes, regRes, decRes, adRes, ctRes, czRes, rnRes, auRes] = await Promise.all([
+  const [setRes, regRes, decRes, adRes, ctRes, czRes, rnRes, auRes, msgRes] = await Promise.all([
     sb.from('country_settings').select('*').eq('id', 1).maybeSingle(),
     sb.from('regions').select('id, name, center').order('name'),
     sb.from('decrees').select('id, title, summary, date, author').order('created_at', { ascending: false }),
@@ -156,6 +168,7 @@ export async function dbLoadAllData(): Promise<AppState> {
     sb.from('citizenship_apps').select('*').order('created_at', { ascending: false }),
     sb.from('renewal_requests').select('*').order('created_at', { ascending: false }),
     sb.from('audit_log').select('id, actor, text, created_at').limit(50),
+    sb.from('admin_messages').select('*').order('created_at', { ascending: true }).limit(200),
   ]);
 
   if (setRes.error) throw setRes.error;
@@ -166,6 +179,7 @@ export async function dbLoadAllData(): Promise<AppState> {
   if (czRes.error) throw czRes.error;
   if (rnRes.error) throw rnRes.error;
   if (auRes.error) throw auRes.error;
+  if (msgRes.error && msgRes.error.code !== '42P01') throw msgRes.error;
 
   const auditList: AuditEntry[] = (auRes.data || []).map((l: any) => ({
     id: l.id,
@@ -183,6 +197,7 @@ export async function dbLoadAllData(): Promise<AppState> {
     citizenshipApps: (czRes.data || []).map(mapCitizenshipApp),
     renewalRequests: (rnRes.data || []).map(mapRenewal),
     auditLog: auditList.reverse(),
+    adminMessages: msgRes.error ? [] : (msgRes.data || []).map(mapAdminMessage),
   };
 }
 
@@ -506,6 +521,7 @@ export async function dbResetAllData(): Promise<void> {
   await sb.from('regions').delete().neq('id', '');
   await sb.from('decrees').delete().neq('id', '');
   await sb.from('audit_log').delete().neq('id', '');
+  await sb.from('admin_messages').delete().neq('id', '');
   await sb
     .from('country_settings')
     .update({
@@ -522,4 +538,34 @@ export async function dbResetAllData(): Promise<void> {
       updated_at: new Date().toISOString(),
     })
     .eq('id', 1);
+}
+
+export async function dbLoadAdminMessages(): Promise<AdminMessage[]> {
+  const { data, error } = await client()
+    .from('admin_messages')
+    .select('*')
+    .order('created_at', { ascending: true })
+    .limit(200);
+  if (error) {
+    if (error.code === '42P01') return [];
+    throw error;
+  }
+  return (data || []).map(mapAdminMessage);
+}
+
+export async function dbSendAdminMessage(msg: AdminMessage): Promise<void> {
+  const { error } = await client().from('admin_messages').insert({
+    id: msg.id,
+    sender_id: msg.senderId,
+    sender_name: msg.senderName,
+    sender_role: msg.senderRole,
+    content: msg.content,
+    created_at: msg.createdAt,
+  });
+  if (error) throw error;
+}
+
+export async function dbDeleteAdminMessage(id: string): Promise<void> {
+  const { error } = await client().from('admin_messages').delete().eq('id', id);
+  if (error) throw error;
 }

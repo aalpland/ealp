@@ -39,10 +39,14 @@ import {
   dbSubmitRenewal,
   dbTestConnection,
   dbUpdateAdminPassword,
+  dbDeleteAdminMessage,
+  dbLoadAdminMessages,
+  dbSendAdminMessage,
   dbUpdateRegion,
 } from './src/db';
 import {
   AdminAccount,
+  AdminMessage,
   AdminTab,
   AppState,
   AppView,
@@ -189,6 +193,8 @@ export default function App() {
   const [newAdminRole, setNewAdminRole] = useState('');
   const [newAdminPass, setNewAdminPass] = useState('');
   const [promoteCitizenRoles, setPromoteCitizenRoles] = useState<Record<string, string>>({});
+  const [chatDraft, setChatDraft] = useState('');
+  const [chatSending, setChatSending] = useState(false);
 
   async function initializeApp() {
     setHydrated(false);
@@ -229,6 +235,75 @@ export default function App() {
     const t = setTimeout(() => setBanner(null), 3500);
     return () => clearTimeout(t);
   }, [banner]);
+
+  useEffect(() => {
+    if (!currentUser || adminTab !== 'chat') return;
+    let cancelled = false;
+    const refreshMessages = () => {
+      dbLoadAdminMessages()
+        .then((msgs) => {
+          if (!cancelled) {
+            setState((prev) => ({ ...prev, adminMessages: msgs }));
+          }
+        })
+        .catch(() => {});
+    };
+    refreshMessages();
+    const timer = setInterval(refreshMessages, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [currentUser, adminTab]);
+
+  function handleRefreshChat() {
+    dbLoadAdminMessages()
+      .then((msgs) => setState((prev) => ({ ...prev, adminMessages: msgs })))
+      .catch((e: any) => showToast(`Sohbet yenileme hatası: ${e?.message || e}`, 'error'));
+  }
+
+  async function handleSendChatMessage() {
+    if (!currentUser || chatSending) return;
+    const content = chatDraft.trim();
+    if (!content) return;
+    const msg: AdminMessage = {
+      id: generateId(),
+      senderId: currentUser.id,
+      senderName: currentUser.displayName,
+      senderRole: currentUser.roleTitle || 'Yetkili',
+      content,
+      createdAt: nowStamp(),
+    };
+    setChatSending(true);
+    setChatDraft('');
+    setState((prev) => ({ ...prev, adminMessages: [...prev.adminMessages, msg] }));
+    try {
+      await dbSendAdminMessage(msg);
+    } catch (e: any) {
+      setState((prev) => ({
+        ...prev,
+        adminMessages: prev.adminMessages.filter((m) => m.id !== msg.id),
+      }));
+      setChatDraft(content);
+      showToast(`Mesaj gönderilemedi: ${e?.message || e}`, 'error');
+    } finally {
+      setChatSending(false);
+    }
+  }
+
+  async function handleDeleteChatMessage(id: string) {
+    if (!currentUser) return;
+    setState((prev) => ({
+      ...prev,
+      adminMessages: prev.adminMessages.filter((m) => m.id !== id),
+    }));
+    try {
+      await dbDeleteAdminMessage(id);
+    } catch (e: any) {
+      showToast(`Mesaj silinemedi: ${e?.message || e}`, 'error');
+      handleRefreshChat();
+    }
+  }
 
   function syncSettingsDraft(s: AppState) {
     setSetCountryName(s.settings.countryName);
@@ -2135,6 +2210,7 @@ export default function App() {
                 { id: 'citizenship', label: `Vatandaşlık (${pendingCzCount})` },
                 { id: 'renewals', label: `Kimlik Yenileme (${pendingRnCount})` },
                 { id: 'registry', label: `Nüfus Kütüğü (${state.citizens.length})` },
+                { id: 'chat', label: 'Yetkili Sohbet' },
                 { id: 'settings', label: 'Ülke Ayarları' },
               ].map((t) => {
                 const active = adminTab === t.id;
@@ -2461,6 +2537,105 @@ export default function App() {
                       </View>
                     ))
                 )}
+              </View>
+            )}
+
+            {/* Admin Chat Tab */}
+            {adminTab === 'chat' && (
+              <View style={[styles.card, { gap: 12 }]}>
+                <View style={styles.rowBetween}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.cardTitle}>Yetkili Üyeler Sohbeti</Text>
+                    <Text style={styles.listItemSub}>
+                      Yalnızca giriş yapmış yetkili üyeler görebilir. 5 saniyede bir otomatik yenilenir.
+                    </Text>
+                  </View>
+                  <Pressable onPress={handleRefreshChat} style={styles.secondaryBtn}>
+                    <Text style={styles.secondaryBtnText}>Yenile</Text>
+                  </Pressable>
+                </View>
+
+                <View style={{ gap: 8, maxHeight: 420 }}>
+                  <ScrollView contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
+                    {state.adminMessages.length === 0 ? (
+                      <Text style={styles.emptyHint}>Henüz yetkili sohbet mesajı yok.</Text>
+                    ) : (
+                      state.adminMessages.map((m) => {
+                        const isMine = m.senderId === currentUser?.id;
+                        return (
+                          <View
+                            key={m.id}
+                            style={{
+                              alignSelf: isMine ? 'flex-end' : 'flex-start',
+                              maxWidth: '88%',
+                              backgroundColor: isMine ? '#0c2340' : '#f1f5f9',
+                              borderColor: isMine ? '#0c2340' : '#cbd5e1',
+                              borderWidth: 1,
+                              borderRadius: 10,
+                              paddingHorizontal: 12,
+                              paddingVertical: 8,
+                              gap: 4,
+                            }}
+                          >
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                              <Text
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: '700',
+                                  color: isMine ? '#fbbf24' : '#0c2340',
+                                }}
+                              >
+                                {m.senderName} • {m.senderRole}
+                              </Text>
+                              {isMine && (
+                                <Pressable onPress={() => handleDeleteChatMessage(m.id)} hitSlop={6}>
+                                  <Ionicons name="trash-outline" size={14} color="#fca5a5" />
+                                </Pressable>
+                              )}
+                            </View>
+                            <Text
+                              style={{
+                                fontSize: 14,
+                                color: isMine ? '#ffffff' : '#0f172a',
+                                lineHeight: 20,
+                              }}
+                            >
+                              {m.content}
+                            </Text>
+                            <Text
+                              style={{
+                                fontSize: 10,
+                                color: isMine ? '#cbd5e1' : '#64748b',
+                                alignSelf: 'flex-end',
+                              }}
+                            >
+                              {m.createdAt}
+                            </Text>
+                          </View>
+                        );
+                      })
+                    )}
+                  </ScrollView>
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
+                  <TextInput
+                    style={[styles.input, { flex: 1, minHeight: 44, maxHeight: 110 }]}
+                    value={chatDraft}
+                    onChangeText={setChatDraft}
+                    placeholder="Yetkililere mesaj yazın..."
+                    placeholderTextColor="#94a3b8"
+                    multiline
+                    onSubmitEditing={handleSendChatMessage}
+                  />
+                  <Pressable
+                    onPress={handleSendChatMessage}
+                    disabled={chatSending}
+                    style={[styles.inlineBtn, { opacity: chatSending ? 0.6 : 1 }]}
+                  >
+                    <Text style={styles.primaryBtnText}>Gönder</Text>
+                  </Pressable>
+                </View>
               </View>
             )}
 

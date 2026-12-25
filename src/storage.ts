@@ -21,5 +21,6 @@ export function createEmptyState(): AppState {
     renewalRequests: [],
     decrees: [],
     auditLog: [],
+    adminMessages: [],
   };
 }

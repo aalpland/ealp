@@ -1,5 +1,5 @@
 export type AppView = 'home' | 'citizenship' | 'renewal' | 'track' | 'admin';
-export type AdminTab = 'overview' | 'citizenship' | 'renewals' | 'registry' | 'settings';
+export type AdminTab = 'overview' | 'citizenship' | 'renewals' | 'registry' | 'chat' | 'settings';
 export type RequestStatus = 'pending' | 'approved' | 'rejected';
 
 export interface CountrySettings {
@@ -94,6 +94,15 @@ export interface AuditEntry {
   text: string;
 }
 
+export interface AdminMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  senderRole: string;
+  content: string;
+  createdAt: string;
+}
+
 export interface AppState {
   settings: CountrySettings;
   regions: Region[];
@@ -103,4 +112,5 @@ export interface AppState {
   renewalRequests: RenewalRequest[];
   decrees: Decree[];
   auditLog: AuditEntry[];
+  adminMessages: AdminMessage[];
 }

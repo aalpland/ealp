@@ -9,6 +9,7 @@ DROP TABLE IF EXISTS public.citizens CASCADE;
 DROP TABLE IF EXISTS public.admins CASCADE;
 DROP TABLE IF EXISTS public.regions CASCADE;
 DROP TABLE IF EXISTS public.decrees CASCADE;
+DROP TABLE IF EXISTS public.admin_messages CASCADE;
 DROP TABLE IF EXISTS public.audit_log CASCADE;
 DROP TABLE IF EXISTS public.country_settings CASCADE;
 
@@ -113,6 +114,15 @@ CREATE TABLE public.audit_log (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE public.admin_messages (
+  id TEXT PRIMARY KEY,
+  sender_id TEXT NOT NULL,
+  sender_name TEXT NOT NULL,
+  sender_role TEXT NOT NULL DEFAULT 'Yetkili',
+  content TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO anon, authenticated;
 
@@ -124,6 +134,7 @@ ALTER TABLE public.citizenship_apps ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.renewal_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.decrees ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_log ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.admin_messages ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "country_settings_all" ON public.country_settings FOR ALL TO anon, authenticated USING (TRUE) WITH CHECK (TRUE);
 CREATE POLICY "regions_all" ON public.regions FOR ALL TO anon, authenticated USING (TRUE) WITH CHECK (TRUE);
@@ -133,3 +144,4 @@ CREATE POLICY "citizenship_apps_all" ON public.citizenship_apps FOR ALL TO anon,
 CREATE POLICY "renewal_requests_all" ON public.renewal_requests FOR ALL TO anon, authenticated USING (TRUE) WITH CHECK (TRUE);
 CREATE POLICY "decrees_all" ON public.decrees FOR ALL TO anon, authenticated USING (TRUE) WITH CHECK (TRUE);
 CREATE POLICY "audit_log_all" ON public.audit_log FOR ALL TO anon, authenticated USING (TRUE) WITH CHECK (TRUE);
+CREATE POLICY "admin_messages_all" ON public.admin_messages FOR ALL TO anon, authenticated USING (TRUE) WITH CHECK (TRUE);
