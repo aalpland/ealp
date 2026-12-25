@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -136,8 +137,10 @@ export default function App() {
 
   // Add Additional Admin
   const [newAdminName, setNewAdminName] = useState('');
+  const [newAdminAckn, setNewAdminAckn] = useState('');
   const [newAdminRole, setNewAdminRole] = useState('');
   const [newAdminPass, setNewAdminPass] = useState('');
+  const [promoteCitizenRoles, setPromoteCitizenRoles] = useState<Record<string, string>>({});
 
   async function initializeApp() {
     setHydrated(false);
@@ -882,16 +885,25 @@ export default function App() {
 
   // Add Extra Admin Account
   function handleAddAdmin() {
-    if (!currentUser || !newAdminName.trim() || newAdminPass.length < 4) {
-      showToast('Lütfen yetkili adı ve en az 4 karakterli parola girin.', 'error');
+    if (
+      !currentUser ||
+      !newAdminName.trim() ||
+      !ID_NUMBER_REGEX.test(newAdminAckn.trim()) ||
+      newAdminPass.length < 4
+    ) {
+      showToast(
+        'Lütfen ad soyad, eyaletKodu|sayı biçiminde kimlik numarası ve en az 4 karakterli parola girin.',
+        'error'
+      );
       return;
     }
-    if (state.admins.some((a) => a.displayName === newAdminName.trim())) {
-      showToast('Bu yetkili adı zaten kayıtlı.', 'error');
+    if (state.admins.some((a) => a.ackn === newAdminAckn.trim() || a.displayName === newAdminName.trim())) {
+      showToast('Bu yetkili adı veya kimlik numarası zaten kayıtlı.', 'error');
       return;
     }
     const acc: AdminAccount = {
       id: generateId(),
+      ackn: newAdminAckn.trim(),
       password: newAdminPass,
       displayName: newAdminName.trim(),
       roleTitle: newAdminRole.trim() || 'Yetkili',
@@ -900,12 +912,68 @@ export default function App() {
     setState((prev) => ({
       ...prev,
       admins: [...prev.admins, acc],
-      auditLog: appendAudit(prev, currentUser.displayName, `Yeni yetkili hesap eklendi: ${acc.displayName}`),
+      auditLog: appendAudit(prev, currentUser.displayName, `Yeni yetkili hesap eklendi: ${acc.displayName} (${acc.ackn})`),
     }));
     setNewAdminName('');
+    setNewAdminAckn('');
     setNewAdminRole('');
     setNewAdminPass('');
     showToast(`Yetkili eklendi: ${acc.displayName}`, 'success');
+  }
+
+  // Promote Citizen to Admin with Role
+  function handlePromoteCitizenToAdmin(citizen: Citizen) {
+    if (!currentUser) return;
+    const role = (promoteCitizenRoles[citizen.ackn] || '').trim();
+    if (!role) {
+      showToast('Lütfen yetkili yapılacak vatandaş için bir rol / görev unvanı girin.', 'error');
+      return;
+    }
+    const citizenPass = citizen.password || citizen.oneTimePassword || '';
+    if (!citizenPass) {
+      showToast('Bu vatandaşın önce şifresi tanımlanmalı (Şifre Ver).', 'error');
+      return;
+    }
+    if (state.admins.some((a) => a.ackn === citizen.ackn)) {
+      showToast('Bu kimlik numarası zaten bir yetkili hesaba kayıtlı.', 'error');
+      return;
+    }
+    const acc: AdminAccount = {
+      id: generateId(),
+      ackn: citizen.ackn,
+      displayName: citizen.fullName,
+      roleTitle: role,
+      password: citizenPass,
+      isSuperAdmin: false,
+    };
+    setState((prev) => ({
+      ...prev,
+      citizens: prev.citizens.filter((c) => c.ackn !== citizen.ackn),
+      admins: [...prev.admins, acc],
+      auditLog: appendAudit(
+        prev,
+        currentUser.displayName,
+        `${citizen.fullName} (${citizen.ackn}) "${role}" rolüyle yetkili yapıldı.`
+      ),
+    }));
+    setPromoteCitizenRoles((prev) => {
+      const next = { ...prev };
+      delete next[citizen.ackn];
+      return next;
+    });
+    showToast(`${citizen.fullName} yetkili yapıldı (${role}).`, 'success');
+  }
+
+  // Delete All Admin Accounts
+  function handleDeleteAllAdmins() {
+    setState((prev) => ({
+      ...prev,
+      admins: [],
+      auditLog: appendAudit(prev, currentUser?.displayName || 'Sistem', 'Tüm yetkili hesaplar silindi.'),
+    }));
+    setCurrentUser(null);
+    setView('admin');
+    showToast('Tüm yetkili hesaplar silindi. Yeniden kurulum yapabilirsiniz.', 'info');
   }
 
   // Clear All Data
@@ -1229,6 +1297,31 @@ export default function App() {
                 )}
               </View>
             </View>
+
+            {Platform.OS === 'web' && (
+              <View style={[styles.card, { flexDirection: isWide ? 'row' : 'column', alignItems: isWide ? 'center' : 'stretch', justifyContent: 'space-between', gap: 12 }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                  <View style={[styles.serviceIcon, { backgroundColor: '#dcfce7' }]}>
+                    <Ionicons name="logo-android" size={24} color="#166534" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.cardTitle}>EAlp Android Uygulaması</Text>
+                    <Text style={styles.listItemSub}>
+                      Resmi Android APK dosyasını indirip cihazınıza doğrudan kurabilirsiniz.
+                    </Text>
+                  </View>
+                </View>
+                <Pressable
+                  onPress={() =>
+                    Linking.openURL(process.env.EXPO_PUBLIC_APK_URL || '/EAlp.apk')
+                  }
+                  style={[styles.primaryBtn, { backgroundColor: '#166534' }]}
+                >
+                  <Ionicons name="download-outline" size={16} color="#fff" />
+                  <Text style={styles.primaryBtnText}>APK İndir (v1.0.0)</Text>
+                </Pressable>
+              </View>
+            )}
           </View>
         )}
 
@@ -2101,6 +2194,23 @@ export default function App() {
                             <Text style={styles.smallBtnText}>Sil</Text>
                           </Pressable>
                         </View>
+                        <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }, { marginTop: 8 }]}>
+                          <TextInput
+                            style={[styles.input, { flex: 1 }]}
+                            value={promoteCitizenRoles[c.ackn] || ''}
+                            onChangeText={(val) =>
+                              setPromoteCitizenRoles((prev) => ({ ...prev, [c.ackn]: val }))
+                            }
+                            placeholder="Yetkili rolü / görev unvanı"
+                            placeholderTextColor="#94a3b8"
+                          />
+                          <Pressable
+                            onPress={() => handlePromoteCitizenToAdmin(c)}
+                            style={[styles.smallBtn, { backgroundColor: '#0c2340', justifyContent: 'center' }]}
+                          >
+                            <Text style={styles.smallBtnText}>Yetkili Yap</Text>
+                          </Pressable>
+                        </View>
                       </View>
                     ))
                 )}
@@ -2299,24 +2409,32 @@ export default function App() {
                       style={[styles.input, { flex: 1 }]}
                       value={newAdminName}
                       onChangeText={setNewAdminName}
-                      placeholder="Ad / Birim"
+                      placeholder="Ad Soyad"
                       placeholderTextColor="#94a3b8"
                     />
                     <TextInput
                       style={[styles.input, { flex: 1 }]}
-                      value={newAdminRole}
-                      onChangeText={setNewAdminRole}
-                      placeholder="Görev unvanı"
+                      value={newAdminAckn}
+                      onChangeText={setNewAdminAckn}
+                      autoCapitalize="characters"
+                      placeholder="eyaletKodu|numara"
                       placeholderTextColor="#94a3b8"
                     />
                   </View>
                   <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
                     <TextInput
                       style={[styles.input, { flex: 1 }]}
+                      value={newAdminRole}
+                      onChangeText={setNewAdminRole}
+                      placeholder="Rol / görev unvanı"
+                      placeholderTextColor="#94a3b8"
+                    />
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
                       value={newAdminPass}
                       onChangeText={setNewAdminPass}
                       secureTextEntry
-                      placeholder="Parola (min. 4)"
+                      placeholder="Şifre (min. 4)"
                       placeholderTextColor="#94a3b8"
                     />
                     <Pressable onPress={handleAddAdmin} style={styles.inlineBtn}>
@@ -2327,7 +2445,9 @@ export default function App() {
                     <View key={a.id} style={styles.listItemCol}>
                       <View>
                         <Text style={styles.listItemTitle}>{a.displayName}</Text>
-                        <Text style={styles.listItemSub}>{a.roleTitle}</Text>
+                        <Text style={styles.listItemSub}>
+                          {a.ackn ? `${a.ackn} • ` : ''}{a.roleTitle}
+                        </Text>
                       </View>
                       {state.admins.length > 1 && (
                         <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }, { marginTop: 6 }]}>
@@ -2351,6 +2471,13 @@ export default function App() {
                       )}
                     </View>
                   ))}
+                  <Pressable
+                    onPress={handleDeleteAllAdmins}
+                    style={[styles.primaryBtn, { backgroundColor: '#b91c1c', marginTop: 6 }]}
+                  >
+                    <Ionicons name="trash-outline" size={16} color="#fff" />
+                    <Text style={styles.primaryBtnText}>Tüm Yetkili Hesapları Sil</Text>
+                  </Pressable>
                 </View>
 
                 {/* Admin Password Change */}
