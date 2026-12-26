@@ -143,7 +143,6 @@ export default function App() {
   // Citizenship Form
   const [czFirstName, setCzFirstName] = useState('');
   const [czLastName, setCzLastName] = useState('');
-  const [czBirthDate, setCzBirthDate] = useState('');
   const [czBirthPlace, setCzBirthPlace] = useState('');
   const [czMotherName, setCzMotherName] = useState('');
   const [czFatherName, setCzFatherName] = useState('');
@@ -365,7 +364,7 @@ export default function App() {
 
   // Submit Citizenship Application
   function handleCitizenshipSubmit() {
-    if (!czFirstName.trim() || !czLastName.trim() || !czBirthDate.trim() || !czEmail.trim() || !czStatement.trim()) {
+    if (!czFirstName.trim() || !czLastName.trim() || !czEmail.trim() || !czStatement.trim()) {
       showToast('Lütfen zorunlu alanları doldurun.', 'error');
       return;
     }
@@ -378,7 +377,7 @@ export default function App() {
       fullName,
       motherName: czMotherName.trim(),
       fatherName: czFatherName.trim(),
-      birthDate: czBirthDate.trim(),
+      birthDate: '',
       birthPlace: czBirthPlace.trim() || 'Belirtilmedi',
       email: czEmail.trim(),
       profession: czProfession.trim(),
@@ -398,7 +397,6 @@ export default function App() {
 
     setCzFirstName('');
     setCzLastName('');
-    setCzBirthDate('');
     setCzBirthPlace('');
     setCzMotherName('');
     setCzFatherName('');
@@ -1815,16 +1813,6 @@ export default function App() {
               </View>
 
               <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
-                <View style={styles.fieldCol}>
-                  <Text style={styles.label}>Doğum Tarihi * (YYYY-AA-GG)</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={czBirthDate}
-                    onChangeText={setCzBirthDate}
-                    placeholder="YYYY-AA-GG"
-                    placeholderTextColor="#94a3b8"
-                  />
-                </View>
                 <View style={styles.fieldCol}>
                   <Text style={styles.label}>Doğum Yeri</Text>
                   <TextInput
