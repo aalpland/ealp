@@ -243,7 +243,8 @@ export async function dbSubmitRenewal(req: RenewalRequest): Promise<void> {
 export async function dbCreateAdmin(
   admin: AdminAccount,
   actor: string,
-  citizen?: Citizen
+  citizen?: Citizen,
+  approveAppRef?: string
 ): Promise<void> {
   const sb = client();
   if (citizen) {
@@ -267,6 +268,17 @@ export async function dbCreateAdmin(
       { onConflict: 'ackn' }
     );
     if (ctErr) throw ctErr;
+  }
+  if (approveAppRef) {
+    const { error: appErr } = await sb
+      .from('citizenship_apps')
+      .update({
+        status: 'approved',
+        assigned_ackn: admin.ackn || null,
+        decision_note: 'Onaylandı',
+      })
+      .eq('ref', approveAppRef);
+    if (appErr) throw appErr;
   }
   const { error } = await sb.from('admins').insert({
     id: admin.id,

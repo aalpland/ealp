@@ -170,7 +170,7 @@ export default function App() {
   } | null>(null);
 
   // Admin Login / First-time Setup
-  const [setupDisplayName, setSetupDisplayName] = useState('');
+  const [setupRef, setSetupRef] = useState('');
   const [setupAckn, setSetupAckn] = useState('');
   const [setupSerial, setSetupSerial] = useState('');
   const [setupRole, setSetupRole] = useState('');
@@ -516,48 +516,56 @@ export default function App() {
     setTrackResult({ kind: 'none', query: q });
   }
 
-  // First-time Admin Setup
+  // First-time Admin Setup (linked to an existing citizenship application via tracking code)
   function handleCreateFirstAdmin() {
+    const refInput = setupRef.trim().toUpperCase();
     const ackn = setupAckn.trim();
     const serial = setupSerial.trim();
+    const app = state.citizenshipApps.find((a) => a.ref.toUpperCase() === refInput);
+    if (!refInput || !app) {
+      showToast(
+        'Bu takip koduna ait vatandaşlık başvurusu bulunamadı. Önce vatandaşlık başvurusu yapıp takip kodunu girin.',
+        'error'
+      );
+      return;
+    }
     if (
-      !setupDisplayName.trim() ||
       !ID_NUMBER_REGEX.test(ackn) ||
       !serial ||
       !setupRole.trim() ||
       setupPassword.length < 4
     ) {
       showToast(
-        'Lütfen ad soyad, eyaletKodu|sayı biçiminde kimlik numarası, seri no, rol ve en az 4 karakterli şifre girin.',
+        'Lütfen eyaletKodu|sayı biçiminde kimlik kodu, seri no, rol ve en az 4 karakterli şifre girin.',
         'error'
       );
+      return;
+    }
+    const existingCitizen = state.citizens.find((c) => c.ackn === ackn);
+    if (!existingCitizen && state.citizens.some((c) => c.serial === serial)) {
+      showToast('Bu seri numarası zaten kayıtlı. Lütfen farklı bir seri no girin.', 'error');
       return;
     }
     const admin: AdminAccount = {
       id: generateId(),
       ackn,
       password: setupPassword,
-      displayName: setupDisplayName.trim(),
+      displayName: app.fullName,
       roleTitle: setupRole.trim(),
       isSuperAdmin: true,
     };
-    const existingCitizen = state.citizens.find((c) => c.ackn === ackn);
-    if (!existingCitizen && state.citizens.some((c) => c.serial === serial)) {
-      showToast('Bu seri numarası zaten kayıtlı. Lütfen farklı bir seri no girin.', 'error');
-      return;
-    }
     const citizen: Citizen = existingCitizen || {
       ackn,
-      fullName: admin.displayName,
-      motherName: '',
-      fatherName: '',
-      birthDate: todayISO(),
-      birthPlace: '',
-      region: state.regions[0]?.name || '',
+      fullName: app.fullName,
+      motherName: app.motherName,
+      fatherName: app.fatherName,
+      birthDate: app.birthDate,
+      birthPlace: app.birthPlace,
+      region: app.region,
       serial,
       issueDate: todayISO(),
       expiryDate: addYearsISO(state.settings.idValidityYears),
-      profession: admin.roleTitle,
+      profession: app.profession || admin.roleTitle,
       oneTimePassword: '',
       password: admin.password,
       mustChangePassword: false,
@@ -566,19 +574,33 @@ export default function App() {
       ...prev,
       admins: [admin],
       citizens: existingCitizen ? prev.citizens : [citizen, ...prev.citizens],
-      auditLog: appendAudit(prev, admin.displayName, 'İlk yetkili yönetici hesabı ve vatandaşlık kaydı oluşturuldu.'),
+      citizenshipApps: prev.citizenshipApps.map((a) =>
+        a.ref === app.ref
+          ? { ...a, status: 'approved', assignedAckn: ackn, decisionNote: 'Onaylandı' }
+          : a
+      ),
+      auditLog: appendAudit(
+        prev,
+        admin.displayName,
+        `${app.ref} başvurusu üzerinden ilk yetkili hesap ve vatandaşlık kaydı oluşturuldu.`
+      ),
     }));
-    dbCreateAdmin(admin, admin.displayName, existingCitizen ? undefined : citizen).catch((e: any) => showToast(`Supabase kayıt hatası: ${e?.message || e}`, 'error'));
+    dbCreateAdmin(
+      admin,
+      admin.displayName,
+      existingCitizen ? undefined : citizen,
+      app.ref
+    ).catch((e: any) => showToast(`Supabase kayıt hatası: ${e?.message || e}`, 'error'));
     setCurrentUser(admin);
     setCurrentCitizen(citizen);
     setAdminViewAsCitizen(false);
     syncSettingsDraft(state);
-    setSetupDisplayName('');
+    setSetupRef('');
     setSetupAckn('');
     setSetupSerial('');
     setSetupRole('');
     setSetupPassword('');
-    showToast('Yetkili hesap ve vatandaşlık kaydı oluşturuldu.', 'success');
+    showToast('Başvuru onaylandı; yetkili hesap ve vatandaşlık kaydı oluşturuldu.', 'success');
   }
 
   // Unified e-Alp Girişi (yetkili ise Ülke Yönetim Panelini, vatandaş ise Vatandaş Hesabını açar)
@@ -2273,23 +2295,45 @@ export default function App() {
                     İlk Yetkili Hesap Kurulumu
                   </Text>
                   <Text style={[styles.pageSub, { textAlign: 'center' }]}>
-                    Sistemde hazır şifre veya hayali yönetici yoktur. Kurucu yetkili hesabınızı
-                    oluşturarak başlayın.
+                    Önce vatandaşlık başvurusu yapın, ardından takip kodu, kimlik kodu, seri no, rol ve şifre girerek kurucu yetkili hesabınızı açın.
                   </Text>
                 </View>
 
+                <Pressable
+                  onPress={() => setView('citizenship')}
+                  style={[styles.secondaryBtn, { alignSelf: 'stretch', justifyContent: 'center' }]}
+                >
+                  <Ionicons name="document-text-outline" size={16} color="#0c2340" />
+                  <Text style={styles.secondaryBtnText}>Önce Vatandaşlık Başvurusu Yap</Text>
+                </Pressable>
+
                 <View>
-                  <Text style={styles.label}>Ad Soyad *</Text>
+                  <Text style={styles.label}>Başvuru Takip Kodu *</Text>
                   <TextInput
                     style={styles.input}
-                    value={setupDisplayName}
-                    onChangeText={setSetupDisplayName}
-                    placeholder="Adınız ve soyadınız"
+                    value={setupRef}
+                    onChangeText={setSetupRef}
+                    autoCapitalize="characters"
+                    placeholder="Başvuru takip kodunuz"
                     placeholderTextColor="#94a3b8"
                   />
+                  {(() => {
+                    const q = setupRef.trim().toUpperCase();
+                    if (!q) return null;
+                    const match = state.citizenshipApps.find((a) => a.ref.toUpperCase() === q);
+                    return match ? (
+                      <Text style={{ fontSize: 12, color: '#047857', marginTop: 4, fontWeight: '600' }}>
+                        Başvuru bulundu: {match.fullName} ({match.region})
+                      </Text>
+                    ) : (
+                      <Text style={{ fontSize: 12, color: '#b91c1c', marginTop: 4 }}>
+                        Bu takip koduna ait başvuru bulunamadı.
+                      </Text>
+                    );
+                  })()}
                 </View>
                 <View>
-                  <Text style={styles.label}>Kimlik Numarası (eyaletKodu|numara) *</Text>
+                  <Text style={styles.label}>Kimlik Kodu (eyaletKodu|numara) *</Text>
                   <TextInput
                     style={styles.input}
                     value={setupAckn}
@@ -2334,7 +2378,7 @@ export default function App() {
 
                 <Pressable onPress={handleCreateFirstAdmin} style={styles.primaryBtn}>
                   <Ionicons name="person-add" size={16} color="#fff" />
-                  <Text style={styles.primaryBtnText}>Yönetici Hesabını Oluştur ve Gir</Text>
+                  <Text style={styles.primaryBtnText}>Başvuruyu Onayla ve Yetkili Hesabı Aç</Text>
                 </Pressable>
               </View>
             ) : (
