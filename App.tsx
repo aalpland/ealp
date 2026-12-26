@@ -48,6 +48,7 @@ import {
   dbSendAdminMessage,
   dbUpdateRegion,
 } from './src/db';
+import { ensurePhoneNotificationPermission, sendLocalPhoneNotification } from './src/notify';
 import {
   AdminAccount,
   AdminMessage,
@@ -274,6 +275,7 @@ export default function App() {
       return;
     }
     let cancelled = false;
+    ensurePhoneNotificationPermission().catch(() => {});
     const refreshNotifications = () => {
       dbLoadNotifications([targetAckn])
         .then((items) => {
@@ -285,6 +287,7 @@ export default function App() {
             const newest = items.find((n) => !seenNotifIdsRef.current.has(n.id));
             if (newest) {
               showToast(`${newest.title}: ${newest.message}`, 'info');
+              sendLocalPhoneNotification(newest.title, newest.message).catch(() => {});
             }
             items.forEach((n) => seenNotifIdsRef.current.add(n.id));
           }
