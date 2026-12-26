@@ -1,5 +1,5 @@
 export type AppView = 'home' | 'citizenship' | 'renewal' | 'track' | 'archive' | 'admin';
-export type AdminTab = 'overview' | 'citizenship' | 'renewals' | 'registry' | 'chat' | 'settings';
+export type AdminTab = 'overview' | 'citizenship' | 'renewals' | 'registry' | 'archive' | 'chat' | 'settings';
 export type RequestStatus = 'pending' | 'approved' | 'rejected';
 
 export interface CountrySettings {

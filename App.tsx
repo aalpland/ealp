@@ -180,7 +180,7 @@ export default function App() {
   const [archCategory, setArchCategory] = useState('');
   const [archDate, setArchDate] = useState('');
   const [archSummary, setArchSummary] = useState('');
-  const [archiveMode, setArchiveMode] = useState<'browse' | 'query' | 'addition'>('browse');
+  const [archiveMode, setArchiveMode] = useState<'query' | 'addition'>('query');
   const [arReqName, setArReqName] = useState('');
   const [arReqContact, setArReqContact] = useState('');
   const [arQueryTitle, setArQueryTitle] = useState('');
@@ -2450,7 +2450,6 @@ export default function App() {
               </Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
                 {[
-                  { id: 'browse' as const, label: 'Arşivde Ara', icon: 'search-outline' },
                   { id: 'query' as const, label: 'Sorgu Çalıştır', icon: 'document-text-outline' },
                   { id: 'addition' as const, label: 'Ekleme Yap', icon: 'add-circle-outline' },
                 ].map((m) => {
@@ -2476,56 +2475,6 @@ export default function App() {
                   );
                 })}
               </View>
-              {archiveMode === 'browse' && (
-                <>
-                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                    <TextInput
-                      style={[styles.input, { flex: 1 }]}
-                      value={archiveSearch}
-                      onChangeText={setArchiveSearch}
-                      placeholder="Belge adı, belge no, kategori veya özet ara..."
-                      placeholderTextColor="#94a3b8"
-                    />
-                    {archiveSearch.trim().length > 0 && (
-                      <Pressable
-                        onPress={() => setArchiveSearch('')}
-                        style={[styles.secondaryBtn, { paddingHorizontal: 10 }]}
-                      >
-                        <Ionicons name="close" size={16} color="#0c2340" />
-                      </Pressable>
-                    )}
-                  </View>
-                  {(() => {
-                    const cats = [
-                      'Tümü',
-                      ...Array.from(new Set(state.archiveDocs.map((d) => d.category || 'Genel'))),
-                    ];
-                    if (cats.length <= 1) return null;
-                    return (
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginTop: 10 }}>
-                        {cats.map((cat) => {
-                          const active = archiveCategory === cat;
-                          return (
-                            <Pressable
-                              key={cat}
-                              onPress={() => setArchiveCategory(cat)}
-                              style={[
-                                styles.secondaryBtn,
-                                { paddingVertical: 5, paddingHorizontal: 10 },
-                                active && { backgroundColor: '#0c2340', borderColor: '#0c2340' },
-                              ]}
-                            >
-                              <Text style={[styles.secondaryBtnText, { fontSize: 12 }, active && { color: '#fff' }]}>
-                                {cat}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </ScrollView>
-                    );
-                  })()}
-                </>
-              )}
             </View>
 
             {archiveMode === 'query' && (
@@ -2783,330 +2732,6 @@ export default function App() {
               </View>
             )}
 
-            {currentUser && state.archiveRequests.length > 0 && (
-              <View style={[styles.card, { gap: 10 }]}>
-                <Text style={styles.cardTitle}>Arşiv Talepleri ({state.archiveRequests.length})</Text>
-                {state.archiveRequests.map((req) => (
-                  <View key={req.ref} style={[styles.listItemCol, { gap: 6 }]}>
-                    <View style={styles.rowBetween}>
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <Text style={styles.listItemTitle}>
-                          {req.ref} • {req.requestType === 'query' ? 'Sorgu Talebi' : 'Ekleme Talebi'}
-                        </Text>
-                        <Text style={styles.bodyTextSmall}>
-                          {req.requesterName} {req.requesterContact ? `(${req.requesterContact})` : ''} • {req.createdAt}
-                        </Text>
-                      </View>
-                      {renderStatusBadge(req.status)}
-                    </View>
-                    <Text style={[styles.bodyText, styles.bold]}>
-                      {req.title} {req.docNo ? `(${req.docNo})` : ''}
-                    </Text>
-                    {!!req.queryText && <Text style={styles.bodyTextSmall}>{req.queryText}</Text>}
-                    {!!req.summary && <Text style={styles.bodyTextSmall}>{req.summary}</Text>}
-                    {!!req.resultPdfUrl && (
-                      <Pressable
-                        onPress={() => Linking.openURL(req.resultPdfUrl)}
-                        style={[styles.secondaryBtn, { alignSelf: 'flex-start' }]}
-                      >
-                        <Ionicons name="document-text-outline" size={14} color="#0c2340" />
-                        <Text style={styles.secondaryBtnText}>Yüklenen PDF&apos;i Aç</Text>
-                      </Pressable>
-                    )}
-                    {req.status === 'pending' && req.requestType === 'query' && (
-                      <View style={{ gap: 6, marginTop: 4 }}>
-                        <TextInput
-                          style={styles.input}
-                          value={arPdfUrls[req.ref] || ''}
-                          onChangeText={(v) => setArPdfUrls((prev) => ({ ...prev, [req.ref]: v }))}
-                          placeholder="Sonuç PDF bağlantısı (https://...)"
-                          placeholderTextColor="#94a3b8"
-                        />
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                          <Pressable
-                            onPress={() => {
-                              const pdfUrl = (arPdfUrls[req.ref] || '').trim();
-                              if (!pdfUrl) {
-                                showToast('Lütfen sonuç PDF bağlantısını girin.', 'error');
-                                return;
-                              }
-                              setState((prev) => ({
-                                ...prev,
-                                archiveRequests: prev.archiveRequests.map((x) =>
-                                  x.ref === req.ref
-                                    ? {
-                                        ...x,
-                                        status: 'approved',
-                                        resultPdfUrl: pdfUrl,
-                                        decisionNote: `${currentUser.displayName} tarafından tamamlandı. Sonuç PDF yüklendi.`,
-                                      }
-                                    : x
-                                ),
-                              }));
-                              dbCompleteArchiveQuery(req.ref, req.title, pdfUrl, currentUser.displayName).catch((e: any) =>
-                                showToast(`Güncelleme hatası: ${e?.message || e}`, 'error')
-                              );
-                              showToast('Sorgu tamamlandı ve PDF yüklendi.', 'success');
-                            }}
-                            style={[styles.primaryBtn, { backgroundColor: '#166534', paddingVertical: 6 }]}
-                          >
-                            <Text style={styles.primaryBtnText}>Tamamla / PDF Yükle</Text>
-                          </Pressable>
-                          <Pressable
-                            onPress={() => {
-                              setState((prev) => ({
-                                ...prev,
-                                archiveRequests: prev.archiveRequests.map((x) =>
-                                  x.ref === req.ref
-                                    ? { ...x, status: 'rejected', decisionNote: `${currentUser.displayName} tarafından reddedildi.` }
-                                    : x
-                                ),
-                              }));
-                              dbRejectArchiveRequest(req.ref, req.title, currentUser.displayName).catch((e: any) =>
-                                showToast(`Reddetme hatası: ${e?.message || e}`, 'error')
-                              );
-                              showToast('Talep reddedildi.', 'info');
-                            }}
-                            style={[styles.secondaryBtn, { borderColor: '#fecaca', backgroundColor: '#fef2f2', paddingVertical: 6 }]}
-                          >
-                            <Text style={[styles.secondaryBtnText, { color: '#991b1b' }]}>Reddet</Text>
-                          </Pressable>
-                        </View>
-                      </View>
-                    )}
-                    {req.status === 'pending' && req.requestType === 'addition' && (
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-                        <Pressable
-                          onPress={() => {
-                            const doc: ArchiveDoc = {
-                              id: generateId(),
-                              docNo: req.docNo,
-                              title: req.title,
-                              category: req.category || 'Genel',
-                              summary: req.summary,
-                              docDate: req.docDate || todayISO(),
-                              author: req.requesterName,
-                              createdAt: nowStamp(),
-                            };
-                            setState((prev) => ({
-                              ...prev,
-                              archiveDocs: [doc, ...prev.archiveDocs],
-                              archiveRequests: prev.archiveRequests.map((x) =>
-                                x.ref === req.ref
-                                  ? {
-                                      ...x,
-                                      status: 'approved',
-                                      decisionNote: `${currentUser.displayName} tarafından onaylandı ve Devlet Arşivine eklendi.`,
-                                    }
-                                  : x
-                              ),
-                            }));
-                            dbApproveArchiveAddition(req, doc, currentUser.displayName).catch((e: any) =>
-                              showToast(`Onay hatası: ${e?.message || e}`, 'error')
-                            );
-                            showToast('Talep onaylandı ve arşive eklendi.', 'success');
-                          }}
-                          style={[styles.primaryBtn, { backgroundColor: '#166534', paddingVertical: 6 }]}
-                        >
-                          <Text style={styles.primaryBtnText}>Onayla ve Arşive Ekle</Text>
-                        </Pressable>
-                        <Pressable
-                          onPress={() => {
-                            setState((prev) => ({
-                              ...prev,
-                              archiveRequests: prev.archiveRequests.map((x) =>
-                                x.ref === req.ref
-                                  ? { ...x, status: 'rejected', decisionNote: `${currentUser.displayName} tarafından reddedildi.` }
-                                  : x
-                              ),
-                            }));
-                            dbRejectArchiveRequest(req.ref, req.title, currentUser.displayName).catch((e: any) =>
-                              showToast(`Reddetme hatası: ${e?.message || e}`, 'error')
-                            );
-                            showToast('Talep reddedildi.', 'info');
-                          }}
-                          style={[styles.secondaryBtn, { borderColor: '#fecaca', backgroundColor: '#fef2f2', paddingVertical: 6 }]}
-                        >
-                          <Text style={[styles.secondaryBtnText, { color: '#991b1b' }]}>Reddet</Text>
-                        </Pressable>
-                      </View>
-                    )}
-                    <Pressable
-                      onPress={() => {
-                        setState((prev) => ({
-                          ...prev,
-                          archiveRequests: prev.archiveRequests.filter((x) => x.ref !== req.ref),
-                        }));
-                        dbDeleteArchiveRequest(req.ref, req.title, currentUser.displayName).catch((e: any) =>
-                          showToast(`Silme hatası: ${e?.message || e}`, 'error')
-                        );
-                        showToast('Arşiv talebi silindi.', 'info');
-                      }}
-                      style={[styles.secondaryBtn, { alignSelf: 'flex-start', borderColor: '#fecaca', backgroundColor: '#fef2f2', paddingVertical: 4, paddingHorizontal: 8 }]}
-                    >
-                      <Text style={[styles.secondaryBtnText, { color: '#991b1b', fontSize: 11 }]}>Talebi Sil</Text>
-                    </Pressable>
-                  </View>
-                ))}
-              </View>
-            )}
-
-            {currentUser && (
-              <View style={[styles.card, { gap: 10 }]}>
-                <Text style={styles.cardTitle}>Arşiv Belgesi Ekle</Text>
-                <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
-                  <View style={styles.fieldCol}>
-                    <Text style={styles.label}>Belge No</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={archDocNo}
-                      onChangeText={setArchDocNo}
-                      placeholder="Örn: DA-2026-01"
-                      placeholderTextColor="#94a3b8"
-                    />
-                  </View>
-                  <View style={styles.fieldCol}>
-                    <Text style={styles.label}>Kategori</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={archCategory}
-                      onChangeText={setArchCategory}
-                      placeholder="Genel, Kanun, Antlaşma..."
-                      placeholderTextColor="#94a3b8"
-                    />
-                  </View>
-                </View>
-                <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
-                  <View style={styles.fieldCol}>
-                    <Text style={styles.label}>Belge Başlığı *</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={archTitle}
-                      onChangeText={setArchTitle}
-                      placeholder="Belge başlığı"
-                      placeholderTextColor="#94a3b8"
-                    />
-                  </View>
-                  <View style={styles.fieldCol}>
-                    <Text style={styles.label}>Belge Tarihi (YYYY-AA-GG)</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={archDate}
-                      onChangeText={setArchDate}
-                      placeholder={todayISO()}
-                      placeholderTextColor="#94a3b8"
-                    />
-                  </View>
-                </View>
-                <View>
-                  <Text style={styles.label}>Özet / İçerik</Text>
-                  <TextInput
-                    style={[styles.input, { minHeight: 72, textAlignVertical: 'top' }]}
-                    multiline
-                    value={archSummary}
-                    onChangeText={setArchSummary}
-                    placeholder="Belge özeti veya arşiv açıklaması..."
-                    placeholderTextColor="#94a3b8"
-                  />
-                </View>
-                <Pressable
-                  onPress={() => {
-                    const title = archTitle.trim();
-                    if (!title) {
-                      showToast('Lütfen belge başlığını girin.', 'error');
-                      return;
-                    }
-                    const doc: ArchiveDoc = {
-                      id: generateId(),
-                      docNo: archDocNo.trim(),
-                      title,
-                      category: archCategory.trim() || 'Genel',
-                      summary: archSummary.trim(),
-                      docDate: archDate.trim() || todayISO(),
-                      author: currentUser.displayName,
-                      createdAt: nowStamp(),
-                    };
-                    setState((prev) => ({
-                      ...prev,
-                      archiveDocs: [doc, ...prev.archiveDocs],
-                      auditLog: appendAudit(prev, currentUser.displayName, `Devlet Arşivi belgesi eklendi: ${doc.title}`),
-                    }));
-                    dbCreateArchiveDoc(doc, currentUser.displayName).catch((e: any) =>
-                      showToast(`Arşiv kayıt hatası: ${e?.message || e}`, 'error')
-                    );
-                    setArchDocNo('');
-                    setArchTitle('');
-                    setArchCategory('');
-                    setArchDate('');
-                    setArchSummary('');
-                    showToast('Arşiv belgesi eklendi.', 'success');
-                  }}
-                  style={styles.primaryBtn}
-                >
-                  <Ionicons name="add-circle-outline" size={16} color="#fff" />
-                  <Text style={styles.primaryBtnText}>Arşive Kaydet</Text>
-                </Pressable>
-              </View>
-            )}
-
-            <View style={[styles.card, { gap: 10 }]}>
-              <Text style={styles.cardTitle}>Arşiv Kayıtları</Text>
-              {(() => {
-                const q = archiveSearch.trim().toLowerCase();
-                const list = state.archiveDocs.filter((d) => {
-                  const catOk = archiveCategory === 'Tümü' || (d.category || 'Genel') === archiveCategory;
-                  const qOk =
-                    !q ||
-                    d.title.toLowerCase().includes(q) ||
-                    d.docNo.toLowerCase().includes(q) ||
-                    d.category.toLowerCase().includes(q) ||
-                    d.summary.toLowerCase().includes(q);
-                  return catOk && qOk;
-                });
-                if (list.length === 0) {
-                  return (
-                    <Text style={styles.bodyTextSmall}>
-                      {state.archiveDocs.length === 0
-                        ? 'Devlet Arşivinde henüz kayıtlı belge bulunmuyor.'
-                        : 'Aramanızla eşleşen arşiv belgesi bulunamadı.'}
-                    </Text>
-                  );
-                }
-                return list.map((d) => (
-                  <View key={d.id} style={[styles.listItemCol, { gap: 4 }]}>
-                    <View style={styles.rowBetween}>
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <Text style={styles.listItemTitle}>
-                          {d.title} {d.docNo ? `(${d.docNo})` : ''}
-                        </Text>
-                        <Text style={[styles.bodyTextSmall, { color: '#475569' }]}>
-                          {d.category || 'Genel'} • {d.docDate || 'Tarih yok'} {d.author ? `• ${d.author}` : ''}
-                        </Text>
-                      </View>
-                      {currentUser && (
-                        <Pressable
-                          onPress={() => {
-                            setState((prev) => ({
-                              ...prev,
-                              archiveDocs: prev.archiveDocs.filter((x) => x.id !== d.id),
-                              auditLog: appendAudit(prev, currentUser.displayName, `Devlet Arşivi belgesi silindi: ${d.title}`),
-                            }));
-                            dbDeleteArchiveDoc(d.id, d.title, currentUser.displayName).catch((e: any) =>
-                              showToast(`Arşiv silme hatası: ${e?.message || e}`, 'error')
-                            );
-                            showToast('Arşiv belgesi silindi.', 'info');
-                          }}
-                          style={[styles.secondaryBtn, { borderColor: '#fecaca', backgroundColor: '#fef2f2', paddingVertical: 5, paddingHorizontal: 10 }]}
-                        >
-                          <Ionicons name="trash-outline" size={14} color="#991b1b" />
-                        </Pressable>
-                      )}
-                    </View>
-                    {!!d.summary && <Text style={styles.bodyText}>{d.summary}</Text>}
-                  </View>
-                ));
-              })()}
-            </View>
           </View>
         )}
 
@@ -3435,6 +3060,7 @@ export default function App() {
                 { id: 'citizenship', label: `Vatandaşlık (${pendingCzCount})` },
                 { id: 'renewals', label: `Kimlik Yenileme (${pendingRnCount})` },
                 { id: 'registry', label: `Nüfus Kütüğü (${state.citizens.length})` },
+                { id: 'archive', label: 'Devlet Arşivi' },
                 { id: 'chat', label: 'Yetkili Sohbet' },
                 { id: 'settings', label: 'Ülke Ayarları' },
               ].map((t) => {
@@ -3825,6 +3451,181 @@ export default function App() {
             )}
 
             {/* Admin Chat Tab */}
+            {adminTab === 'archive' && (
+              <View style={[styles.card, { gap: 10 }]}>
+                <Text style={styles.cardTitle}>Devlet Arşivi Talepleri ({state.archiveRequests.length})</Text>
+                <Text style={styles.bodyTextSmall}>
+                  Vatandaşlardan gelen Sorgu Çalıştır ve Ekleme Yap taleplerini buradan yönetin. Sorgu taleplerine sonuç PDF bağlantısını eklediğinizde takip koduna bildirim gider.
+                </Text>
+                {state.archiveRequests.length === 0 ? (
+                  <Text style={styles.bodyTextSmall}>Henüz Devlet Arşivi talebi bulunmuyor.</Text>
+                ) : (
+                state.archiveRequests.map((req) => (
+                  <View key={req.ref} style={[styles.listItemCol, { gap: 6 }]}>
+                    <View style={styles.rowBetween}>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={styles.listItemTitle}>
+                          {req.ref} • {req.requestType === 'query' ? 'Sorgu Talebi' : 'Ekleme Talebi'}
+                        </Text>
+                        <Text style={styles.bodyTextSmall}>
+                          {req.requesterName} {req.requesterContact ? `(${req.requesterContact})` : ''} • {req.createdAt}
+                        </Text>
+                      </View>
+                      {renderStatusBadge(req.status)}
+                    </View>
+                    <Text style={[styles.bodyText, styles.bold]}>
+                      {req.title} {req.docNo ? `(${req.docNo})` : ''}
+                    </Text>
+                    {!!req.queryText && <Text style={styles.bodyTextSmall}>{req.queryText}</Text>}
+                    {!!req.summary && <Text style={styles.bodyTextSmall}>{req.summary}</Text>}
+                    {!!req.resultPdfUrl && (
+                      <Pressable
+                        onPress={() => Linking.openURL(req.resultPdfUrl)}
+                        style={[styles.secondaryBtn, { alignSelf: 'flex-start' }]}
+                      >
+                        <Ionicons name="document-text-outline" size={14} color="#0c2340" />
+                        <Text style={styles.secondaryBtnText}>Yüklenen PDF&apos;i Aç</Text>
+                      </Pressable>
+                    )}
+                    {req.status === 'pending' && req.requestType === 'query' && (
+                      <View style={{ gap: 6, marginTop: 4 }}>
+                        <TextInput
+                          style={styles.input}
+                          value={arPdfUrls[req.ref] || ''}
+                          onChangeText={(v) => setArPdfUrls((prev) => ({ ...prev, [req.ref]: v }))}
+                          placeholder="Sonuç PDF bağlantısı (https://...)"
+                          placeholderTextColor="#94a3b8"
+                        />
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                          <Pressable
+                            onPress={() => {
+                              const pdfUrl = (arPdfUrls[req.ref] || '').trim();
+                              if (!pdfUrl) {
+                                showToast('Lütfen sonuç PDF bağlantısını girin.', 'error');
+                                return;
+                              }
+                              setState((prev) => ({
+                                ...prev,
+                                archiveRequests: prev.archiveRequests.map((x) =>
+                                  x.ref === req.ref
+                                    ? {
+                                        ...x,
+                                        status: 'approved',
+                                        resultPdfUrl: pdfUrl,
+                                        decisionNote: `${currentUser.displayName} tarafından tamamlandı. Sonuç PDF yüklendi.`,
+                                      }
+                                    : x
+                                ),
+                              }));
+                              dbCompleteArchiveQuery(req.ref, req.title, pdfUrl, currentUser.displayName).catch((e: any) =>
+                                showToast(`Güncelleme hatası: ${e?.message || e}`, 'error')
+                              );
+                              showToast('Sorgu tamamlandı ve PDF yüklendi.', 'success');
+                            }}
+                            style={[styles.primaryBtn, { backgroundColor: '#166534', paddingVertical: 6 }]}
+                          >
+                            <Text style={styles.primaryBtnText}>Tamamla / PDF Yükle</Text>
+                          </Pressable>
+                          <Pressable
+                            onPress={() => {
+                              setState((prev) => ({
+                                ...prev,
+                                archiveRequests: prev.archiveRequests.map((x) =>
+                                  x.ref === req.ref
+                                    ? { ...x, status: 'rejected', decisionNote: `${currentUser.displayName} tarafından reddedildi.` }
+                                    : x
+                                ),
+                              }));
+                              dbRejectArchiveRequest(req.ref, req.title, currentUser.displayName).catch((e: any) =>
+                                showToast(`Reddetme hatası: ${e?.message || e}`, 'error')
+                              );
+                              showToast('Talep reddedildi.', 'info');
+                            }}
+                            style={[styles.secondaryBtn, { borderColor: '#fecaca', backgroundColor: '#fef2f2', paddingVertical: 6 }]}
+                          >
+                            <Text style={[styles.secondaryBtnText, { color: '#991b1b' }]}>Reddet</Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    )}
+                    {req.status === 'pending' && req.requestType === 'addition' && (
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                        <Pressable
+                          onPress={() => {
+                            const doc: ArchiveDoc = {
+                              id: generateId(),
+                              docNo: req.docNo,
+                              title: req.title,
+                              category: req.category || 'Genel',
+                              summary: req.summary,
+                              docDate: req.docDate || todayISO(),
+                              author: req.requesterName,
+                              createdAt: nowStamp(),
+                            };
+                            setState((prev) => ({
+                              ...prev,
+                              archiveDocs: [doc, ...prev.archiveDocs],
+                              archiveRequests: prev.archiveRequests.map((x) =>
+                                x.ref === req.ref
+                                  ? {
+                                      ...x,
+                                      status: 'approved',
+                                      decisionNote: `${currentUser.displayName} tarafından onaylandı ve Devlet Arşivine eklendi.`,
+                                    }
+                                  : x
+                              ),
+                            }));
+                            dbApproveArchiveAddition(req, doc, currentUser.displayName).catch((e: any) =>
+                              showToast(`Onay hatası: ${e?.message || e}`, 'error')
+                            );
+                            showToast('Talep onaylandı ve arşive eklendi.', 'success');
+                          }}
+                          style={[styles.primaryBtn, { backgroundColor: '#166534', paddingVertical: 6 }]}
+                        >
+                          <Text style={styles.primaryBtnText}>Onayla ve Arşive Ekle</Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => {
+                            setState((prev) => ({
+                              ...prev,
+                              archiveRequests: prev.archiveRequests.map((x) =>
+                                x.ref === req.ref
+                                  ? { ...x, status: 'rejected', decisionNote: `${currentUser.displayName} tarafından reddedildi.` }
+                                  : x
+                              ),
+                            }));
+                            dbRejectArchiveRequest(req.ref, req.title, currentUser.displayName).catch((e: any) =>
+                              showToast(`Reddetme hatası: ${e?.message || e}`, 'error')
+                            );
+                            showToast('Talep reddedildi.', 'info');
+                          }}
+                          style={[styles.secondaryBtn, { borderColor: '#fecaca', backgroundColor: '#fef2f2', paddingVertical: 6 }]}
+                        >
+                          <Text style={[styles.secondaryBtnText, { color: '#991b1b' }]}>Reddet</Text>
+                        </Pressable>
+                      </View>
+                    )}
+                    <Pressable
+                      onPress={() => {
+                        setState((prev) => ({
+                          ...prev,
+                          archiveRequests: prev.archiveRequests.filter((x) => x.ref !== req.ref),
+                        }));
+                        dbDeleteArchiveRequest(req.ref, req.title, currentUser.displayName).catch((e: any) =>
+                          showToast(`Silme hatası: ${e?.message || e}`, 'error')
+                        );
+                        showToast('Arşiv talebi silindi.', 'info');
+                      }}
+                      style={[styles.secondaryBtn, { alignSelf: 'flex-start', borderColor: '#fecaca', backgroundColor: '#fef2f2', paddingVertical: 4, paddingHorizontal: 8 }]}
+                    >
+                      <Text style={[styles.secondaryBtnText, { color: '#991b1b', fontSize: 11 }]}>Talebi Sil</Text>
+                    </Pressable>
+                  </View>
+                ))
+                )}
+              </View>
+            )}
+
             {adminTab === 'chat' && (
               <View style={[styles.card, { gap: 12 }]}>
                 <View style={styles.rowBetween}>
