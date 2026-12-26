@@ -452,6 +452,15 @@ export async function dbRejectCitizenship(ref: string, fullName: string, actor: 
   await logAudit(actor, `${ref} (${fullName}) reddedildi.`);
 }
 
+export async function dbDeleteCitizenshipApp(ref: string, fullName: string, actor: string): Promise<void> {
+  const { error } = await client()
+    .from('citizenship_apps')
+    .delete()
+    .eq('ref', ref);
+  if (error) throw error;
+  await logAudit(actor, `${ref} (${fullName}) vatandaşlık başvurusu kaydı silindi.`);
+}
+
 export async function dbApproveRenewal(
   req: RenewalRequest,
   newSerial: string,

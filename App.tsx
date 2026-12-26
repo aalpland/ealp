@@ -24,6 +24,7 @@ import {
   dbCreateAdmin,
   dbDeleteAllAdmins,
   dbDeleteCitizen,
+  dbDeleteCitizenshipApp,
   dbDeleteDecree,
   dbDeleteRegion,
   dbIssueOneTimePassword,
@@ -669,6 +670,23 @@ export default function App() {
     setNewCitizenPassword('');
     dbSetCitizenPassword(currentCitizen.ackn, nextPass).catch((e: any) => showToast(`Supabase hatası: ${e?.message || e}`, 'error'));
     showToast('Kalıcı şifreniz kaydedildi. Tek seferlik şifre devre dışı bırakıldı.', 'success');
+  }
+
+  function handleDeleteCitizenshipApp(app: CitizenshipApp) {
+    if (!currentUser) return;
+    setState((prev) => ({
+      ...prev,
+      citizenshipApps: prev.citizenshipApps.filter((a) => a.ref !== app.ref),
+      auditLog: appendAudit(
+        prev,
+        currentUser.displayName,
+        `${app.ref} (${app.fullName}) vatandaşlık başvurusu kaydı silindi.`
+      ),
+    }));
+    dbDeleteCitizenshipApp(app.ref, app.fullName, currentUser.displayName).catch((e: any) =>
+      showToast(`Supabase silme hatası: ${e?.message || e}`, 'error')
+    );
+    showToast(`${app.ref} başvurusu silindi.`, 'info');
   }
 
   // Delete Citizen (Admin)
@@ -2482,6 +2500,15 @@ export default function App() {
                             </View>
                           );
                         })()}
+                        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 }}>
+                          <Pressable
+                            onPress={() => handleDeleteCitizenshipApp(a)}
+                            style={[styles.smallBtn, { backgroundColor: '#7f1d1d', flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                          >
+                            <Ionicons name="trash-outline" size={14} color="#fff" />
+                            <Text style={styles.smallBtnText}>Kaydı Sil</Text>
+                          </Pressable>
+                        </View>
                       </View>
                     ))
                 )}
