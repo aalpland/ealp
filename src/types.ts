@@ -103,6 +103,14 @@ export interface AdminMessage {
   createdAt: string;
 }
 
+export interface AppNotification {
+  id: string;
+  targetKey: string;
+  title: string;
+  message: string;
+  createdAt: string;
+}
+
 export interface AppState {
   settings: CountrySettings;
   regions: Region[];

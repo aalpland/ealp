@@ -2,7 +2,7 @@
   "expo": {
     "name": "EAlp",
     "slug": "ealp",
-    "version": "1.3.0",
+    "version": "1.3.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -13,12 +13,12 @@
     },
     "ios": {
       "bundleIdentifier": "com.aalpland.ealp",
-      "buildNumber": "4",
+      "buildNumber": "5",
       "supportsTablet": true
     },
     "android": {
       "package": "com.aalpland.ealp",
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "backgroundColor": "#5555FF",
         "foregroundImage": "./assets/android-icon-foreground.png",

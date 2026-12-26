@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -44,6 +44,7 @@ import {
   dbUpdateCitizenshipStage,
   dbDeleteAdminMessage,
   dbLoadAdminMessages,
+  dbLoadNotifications,
   dbSendAdminMessage,
   dbUpdateRegion,
 } from './src/db';
@@ -51,6 +52,7 @@ import {
   AdminAccount,
   AdminMessage,
   AdminTab,
+  AppNotification,
   AppState,
   AppView,
   Citizen,
@@ -257,6 +259,46 @@ export default function App() {
     const t = setTimeout(() => setBanner(null), 3500);
     return () => clearTimeout(t);
   }, [banner]);
+
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [trackNotifications, setTrackNotifications] = useState<AppNotification[]>([]);
+  const seenNotifIdsRef = useRef<Set<string>>(new Set());
+  const notifInitializedRef = useRef(false);
+
+  useEffect(() => {
+    const targetAckn = currentCitizen?.ackn || currentUser?.ackn || '';
+    if (!targetAckn) {
+      setNotifications([]);
+      seenNotifIdsRef.current = new Set();
+      notifInitializedRef.current = false;
+      return;
+    }
+    let cancelled = false;
+    const refreshNotifications = () => {
+      dbLoadNotifications([targetAckn])
+        .then((items) => {
+          if (cancelled) return;
+          if (!notifInitializedRef.current) {
+            seenNotifIdsRef.current = new Set(items.map((n) => n.id));
+            notifInitializedRef.current = true;
+          } else {
+            const newest = items.find((n) => !seenNotifIdsRef.current.has(n.id));
+            if (newest) {
+              showToast(`${newest.title}: ${newest.message}`, 'info');
+            }
+            items.forEach((n) => seenNotifIdsRef.current.add(n.id));
+          }
+          setNotifications(items);
+        })
+        .catch(() => {});
+    };
+    refreshNotifications();
+    const timer = setInterval(refreshNotifications, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [currentCitizen?.ackn, currentUser?.ackn]);
 
   useEffect(() => {
     if (!currentUser || adminTab !== 'chat') return;
@@ -486,6 +528,7 @@ export default function App() {
   function handleTrackLookup() {
     const q = trackInput.trim().toUpperCase();
     if (!q) return;
+    setTrackNotifications([]);
 
     const cz = state.citizenshipApps.find(
       (a) => a.ref.toUpperCase() === q || (a.assignedAckn && a.assignedAckn === q)
@@ -495,6 +538,8 @@ export default function App() {
         ? state.citizens.find((c) => c.ackn === cz.assignedAckn)
         : undefined;
       setTrackResult({ kind: 'citizenship', cz, ct, query: q });
+      const keys = currentUser || currentCitizen ? [cz.ref, cz.assignedAckn || ''] : [cz.ref];
+      dbLoadNotifications(keys).then(setTrackNotifications).catch(() => {});
       return;
     }
 
@@ -502,12 +547,17 @@ export default function App() {
     if (rn) {
       const ct = state.citizens.find((c) => c.ackn === rn.ackn);
       setTrackResult({ kind: 'renewal', rn, ct, query: q });
+      const keys = currentUser || currentCitizen ? [rn.ref, rn.ackn] : [rn.ref];
+      dbLoadNotifications(keys).then(setTrackNotifications).catch(() => {});
       return;
     }
 
     const ct = state.citizens.find((c) => c.ackn === q);
     if (ct) {
       setTrackResult({ kind: 'citizen', ct, query: q });
+      if (currentUser || currentCitizen) {
+        dbLoadNotifications([ct.ackn]).then(setTrackNotifications).catch(() => {});
+      }
       return;
     }
 
@@ -1757,12 +1807,12 @@ export default function App() {
                     <Ionicons name="logo-android" size={24} color="#166534" />
                   </View>
                   <View style={{ flex: 1, gap: 4 }}>
-                    <Text style={styles.cardTitle}>EAlp Android Uygulaması (v1.3.0)</Text>
+                    <Text style={styles.cardTitle}>EAlp Android Uygulaması (v1.3.1)</Text>
                     <Text style={styles.listItemSub}>
                       Resmi Android APK dosyasını indirip cihazınıza doğrudan kurabilirsiniz.
                     </Text>
                     <Text style={styles.bodyTextSmall}>
-                      v1.3.0: Girişsiz başvuru takibi, 4 adımlı vatandaşlık hareketleri, başvuru silme, son geçerlilik güncelleme, takip kodlu kurucu kurulumu, yetkili-vatandaş panel geçişi ve doğum yeri gösterimi eklendi.
+                      v1.3.1: Hesap ve takip kodu değişiklikleri için anlık bildirimler eklendi.
                     </Text>
                   </View>
                 </View>
@@ -1773,7 +1823,7 @@ export default function App() {
                   style={[styles.primaryBtn, { backgroundColor: '#166534' }]}
                 >
                   <Ionicons name="download-outline" size={16} color="#fff" />
-                  <Text style={styles.primaryBtnText}>APK İndir (v1.3.0)</Text>
+                  <Text style={styles.primaryBtnText}>APK İndir (v1.3.1)</Text>
                 </Pressable>
               </View>
             )}
@@ -2173,6 +2223,21 @@ export default function App() {
                 <Text style={styles.bodyTextSmall}>Düzenleme: {trackResult.ct.issueDate} • Son Geçerlilik: {trackResult.ct.expiryDate}</Text>
               </View>
             )}
+            {trackNotifications.length > 0 && (
+              <View style={[styles.card, { gap: 8 }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Ionicons name="notifications-outline" size={18} color="#0c2340" />
+                  <Text style={styles.cardTitle}>Bildirimler ({trackNotifications.length})</Text>
+                </View>
+                {trackNotifications.map((n) => (
+                  <View key={n.id} style={[styles.listItemCol, { gap: 2 }]}>
+                    <Text style={[styles.listItemTitle, { fontSize: 13 }]}>{n.title}</Text>
+                    <Text style={styles.bodyTextSmall}>{n.message}</Text>
+                    <Text style={[styles.bodyTextSmall, { color: '#64748b', fontSize: 11 }]}>{n.createdAt}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
           </View>
         )}
 
@@ -2218,6 +2283,23 @@ export default function App() {
               <Text style={styles.bodyTextSmall}>
                 Düzenleme: {currentCitizen.issueDate} • Son Geçerlilik: {currentCitizen.expiryDate}
               </Text>
+            </View>
+            <View style={[styles.listItemCol, { gap: 8 }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="notifications-outline" size={18} color="#0c2340" />
+                <Text style={styles.listItemTitle}>Bildirimler ({notifications.length})</Text>
+              </View>
+              {notifications.length === 0 ? (
+                <Text style={styles.bodyTextSmall}>Henüz bildirim bulunmuyor.</Text>
+              ) : (
+                notifications.map((n) => (
+                  <View key={n.id} style={{ paddingVertical: 6, borderTopWidth: 1, borderTopColor: '#e2e8f0', gap: 2 }}>
+                    <Text style={[styles.bodyTextSmall, styles.bold, { color: '#0c2340' }]}>{n.title}</Text>
+                    <Text style={styles.bodyTextSmall}>{n.message}</Text>
+                    <Text style={[styles.bodyTextSmall, { color: '#64748b', fontSize: 11 }]}>{n.createdAt}</Text>
+                  </View>
+                ))
+              )}
             </View>
             {currentCitizen.mustChangePassword ? (
               <View style={[styles.listItemCol, { backgroundColor: '#fffbeb', borderColor: '#fde68a', gap: 8 }]}>

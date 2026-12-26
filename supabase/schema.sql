@@ -25,7 +25,7 @@ CREATE TABLE public.country_settings (
   tax_rate NUMERIC(5,2) NOT NULL DEFAULT 0,
   id_validity_years INTEGER NOT NULL DEFAULT 10,
   budget NUMERIC(16,2) NOT NULL DEFAULT 0,
-  app_version TEXT NOT NULL DEFAULT '1.3.0',
+  app_version TEXT NOT NULL DEFAULT '1.3.1',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -145,3 +145,18 @@ CREATE POLICY "renewal_requests_all" ON public.renewal_requests FOR ALL TO anon,
 CREATE POLICY "decrees_all" ON public.decrees FOR ALL TO anon, authenticated USING (TRUE) WITH CHECK (TRUE);
 CREATE POLICY "audit_log_all" ON public.audit_log FOR ALL TO anon, authenticated USING (TRUE) WITH CHECK (TRUE);
 CREATE POLICY "admin_messages_all" ON public.admin_messages FOR ALL TO anon, authenticated USING (TRUE) WITH CHECK (TRUE);
+
+CREATE TABLE IF NOT EXISTS public.notifications (
+  id TEXT PRIMARY KEY,
+  target_key TEXT NOT NULL,
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.notifications TO anon, authenticated;
+
+ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "notifications_all" ON public.notifications;
+CREATE POLICY "notifications_all" ON public.notifications FOR ALL TO anon, authenticated USING (TRUE) WITH CHECK (TRUE);

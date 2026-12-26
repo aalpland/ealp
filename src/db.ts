@@ -2,6 +2,7 @@ import { supabase } from './supabase';
 import {
   AdminAccount,
   AdminMessage,
+  AppNotification,
   AppState,
   AuditEntry,
   Citizen,
@@ -466,6 +467,8 @@ export async function dbApproveCitizenship(
   if (appErr) throw appErr;
 
   await logAudit(actor, `${app.ref} (${app.fullName}) onaylandı. Atanan kimlik no: ${ackn}`);
+  await dbCreateNotification(app.ref, 'Vatandaşlık Başvurusu Onaylandı', `${app.ref} takip kodlu başvurunuz onaylandı. Kimlik numaranız atandı.`);
+  await dbCreateNotification(ackn, 'Vatandaşlık Kaydınız Açıldı', `Kimlik numaranız (${ackn}) oluşturuldu ve hesabınız aktif edildi.`);
 }
 
 export async function dbUpdateCitizenshipStage(
@@ -480,6 +483,7 @@ export async function dbUpdateCitizenshipStage(
     .eq('ref', ref);
   if (error) throw error;
   await logAudit(actor, `${ref} (${fullName}) başvuru hareketi güncellendi: ${stageNote}`);
+  await dbCreateNotification(ref, 'Başvuru Hareketi Güncellendi', `${ref} takip kodlu başvurunuzun yeni durumu: ${stageNote}`);
 }
 
 export async function dbRejectCitizenship(ref: string, fullName: string, actor: string): Promise<void> {
@@ -489,6 +493,7 @@ export async function dbRejectCitizenship(ref: string, fullName: string, actor: 
     .eq('ref', ref);
   if (error) throw error;
   await logAudit(actor, `${ref} (${fullName}) reddedildi.`);
+  await dbCreateNotification(ref, 'Vatandaşlık Başvurusu Reddedildi', `${ref} takip kodlu başvurunuz ${actor} tarafından reddedildi.`);
 }
 
 export async function dbDeleteCitizenshipApp(ref: string, fullName: string, actor: string): Promise<void> {
@@ -528,6 +533,8 @@ export async function dbApproveRenewal(
   if (rnErr) throw rnErr;
 
   await logAudit(actor, `${req.ref} (${req.fullName}) kimlik yenileme onaylandı. Seri: ${newSerial}`);
+  await dbCreateNotification(req.ref, 'Kimlik Yenileme Onaylandı', `${req.ref} takip kodlu yenileme talebiniz onaylandı. Yeni seri: ${newSerial}`);
+  await dbCreateNotification(req.ackn, 'Kimlik Bilgileriniz Yenilendi', `Kimlik yenileme talebiniz onaylandı. Yeni seri no: ${newSerial}`);
 }
 
 export async function dbRejectRenewal(ref: string, fullName: string, actor: string): Promise<void> {
@@ -537,6 +544,7 @@ export async function dbRejectRenewal(ref: string, fullName: string, actor: stri
     .eq('ref', ref);
   if (error) throw error;
   await logAudit(actor, `${ref} (${fullName}) kimlik yenileme reddedildi.`);
+  await dbCreateNotification(ref, 'Kimlik Yenileme Reddedildi', `${ref} takip kodlu yenileme talebiniz ${actor} tarafından reddedildi.`);
 }
 
 export async function dbIssueOneTimePassword(
@@ -554,6 +562,7 @@ export async function dbIssueOneTimePassword(
     .eq('ackn', ackn);
   if (error) throw error;
   await logAudit(actor, `${fullName} (${ackn}) için tek seferlik şifre oluşturuldu.`);
+  await dbCreateNotification(ackn, 'Tek Seferlik Şifre Oluşturuldu', 'Hesabınız için yeni tek seferlik şifre tanımlandı. Girişte kalıcı şifre belirlemeniz gerekir.');
 }
 
 export async function dbSetCitizenPassword(ackn: string, newPassword: string): Promise<void> {
@@ -566,6 +575,7 @@ export async function dbSetCitizenPassword(ackn: string, newPassword: string): P
     })
     .eq('ackn', ackn);
   if (error) throw error;
+  await dbCreateNotification(ackn, 'Şifreniz Güncellendi', 'e-Alp hesabınızın kalıcı şifresi başarıyla güncellendi.');
 }
 
 export async function dbDeleteCitizen(ackn: string, fullName: string, actor: string): Promise<void> {
@@ -586,6 +596,7 @@ export async function dbUpdateCitizenExpiry(
     .eq('ackn', ackn);
   if (error) throw error;
   await logAudit(actor, `${fullName} (${ackn}) son geçerlilik tarihi güncellendi: ${expiryDate}`);
+  await dbCreateNotification(ackn, 'Son Geçerlilik Tarihi Güncellendi', `Kimlik son geçerlilik tarihiniz ${expiryDate} olarak güncellendi.`);
 }
 
 export async function dbResetAllData(): Promise<void> {
@@ -598,6 +609,7 @@ export async function dbResetAllData(): Promise<void> {
   await sb.from('decrees').delete().neq('id', '');
   await sb.from('audit_log').delete().neq('id', '');
   await sb.from('admin_messages').delete().neq('id', '');
+  await sb.from('notifications').delete().neq('id', '');
   await sb
     .from('country_settings')
     .update({
@@ -644,4 +656,49 @@ export async function dbSendAdminMessage(msg: AdminMessage): Promise<void> {
 export async function dbDeleteAdminMessage(id: string): Promise<void> {
   const { error } = await client().from('admin_messages').delete().eq('id', id);
   if (error) throw error;
+}
+
+export async function dbCreateNotification(
+  targetKey: string,
+  title: string,
+  message: string
+): Promise<void> {
+  const key = targetKey.trim();
+  if (!key) return;
+  try {
+    const { error } = await client().from('notifications').insert({
+      id: generateId(),
+      target_key: key,
+      title,
+      message,
+      created_at: nowStamp(),
+    });
+    if (error && error.code !== '42P01') {
+      console.warn('Notification insert error:', error.message);
+    }
+  } catch (e) {
+    console.warn('Notification insert failed:', e);
+  }
+}
+
+export async function dbLoadNotifications(targetKeys: string[]): Promise<AppNotification[]> {
+  const keys = Array.from(new Set(targetKeys.map((k) => k.trim()).filter(Boolean)));
+  if (keys.length === 0) return [];
+  const { data, error } = await client()
+    .from('notifications')
+    .select('*')
+    .in('target_key', keys)
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (error) {
+    if (error.code === '42P01') return [];
+    throw error;
+  }
+  return (data || []).map((row: any) => ({
+    id: row.id,
+    targetKey: row.target_key,
+    title: row.title,
+    message: row.message,
+    createdAt: row.created_at,
+  }));
 }
