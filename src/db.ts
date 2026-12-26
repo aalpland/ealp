@@ -535,6 +535,20 @@ export async function dbDeleteCitizen(ackn: string, fullName: string, actor: str
   await logAudit(actor, `${fullName} (${ackn}) vatandaşlık kaydı silindi.`);
 }
 
+export async function dbUpdateCitizenExpiry(
+  ackn: string,
+  fullName: string,
+  expiryDate: string,
+  actor: string
+): Promise<void> {
+  const { error } = await client()
+    .from('citizens')
+    .update({ expiry_date: expiryDate })
+    .eq('ackn', ackn);
+  if (error) throw error;
+  await logAudit(actor, `${fullName} (${ackn}) son geçerlilik tarihi güncellendi: ${expiryDate}`);
+}
+
 export async function dbResetAllData(): Promise<void> {
   const sb = client();
   await sb.from('renewal_requests').delete().neq('ref', '');

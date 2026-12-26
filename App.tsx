@@ -25,6 +25,7 @@ import {
   dbDeleteAllAdmins,
   dbDeleteCitizen,
   dbDeleteCitizenshipApp,
+  dbUpdateCitizenExpiry,
   dbDeleteDecree,
   dbDeleteRegion,
   dbIssueOneTimePassword,
@@ -211,6 +212,7 @@ export default function App() {
   const [newAdminRole, setNewAdminRole] = useState('');
   const [newAdminPass, setNewAdminPass] = useState('');
   const [promoteCitizenRoles, setPromoteCitizenRoles] = useState<Record<string, string>>({});
+  const [editCitizenExpiries, setEditCitizenExpiries] = useState<Record<string, string>>({});
   const [chatDraft, setChatDraft] = useState('');
   const [chatSending, setChatSending] = useState(false);
 
@@ -687,6 +689,38 @@ export default function App() {
       showToast(`Supabase silme hatası: ${e?.message || e}`, 'error')
     );
     showToast(`${app.ref} başvurusu silindi.`, 'info');
+  }
+
+  function handleUpdateCitizenExpiry(citizen: Citizen) {
+    if (!currentUser) return;
+    const nextExpiry = (editCitizenExpiries[citizen.ackn] || '').trim();
+    if (!nextExpiry) {
+      showToast('Lütfen yeni son geçerlilik tarihini girin.', 'error');
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      citizens: prev.citizens.map((c) =>
+        c.ackn === citizen.ackn ? { ...c, expiryDate: nextExpiry } : c
+      ),
+      auditLog: appendAudit(
+        prev,
+        currentUser.displayName,
+        `${citizen.fullName} (${citizen.ackn}) son geçerlilik tarihi güncellendi: ${nextExpiry}`
+      ),
+    }));
+    if (currentCitizen?.ackn === citizen.ackn) {
+      setCurrentCitizen((prev) => (prev ? { ...prev, expiryDate: nextExpiry } : prev));
+    }
+    setEditCitizenExpiries((prev) => {
+      const next = { ...prev };
+      delete next[citizen.ackn];
+      return next;
+    });
+    dbUpdateCitizenExpiry(citizen.ackn, citizen.fullName, nextExpiry, currentUser.displayName).catch((e: any) =>
+      showToast(`Supabase güncelleme hatası: ${e?.message || e}`, 'error')
+    );
+    showToast(`${citizen.fullName} son geçerlilik tarihi güncellendi: ${nextExpiry}`, 'success');
   }
 
   // Delete Citizen (Admin)
@@ -2680,6 +2714,23 @@ export default function App() {
                             style={[styles.smallBtn, { backgroundColor: '#0c2340', justifyContent: 'center' }]}
                           >
                             <Text style={styles.smallBtnText}>Yetkili Yap</Text>
+                          </Pressable>
+                        </View>
+                        <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }, { marginTop: 8 }]}>
+                          <TextInput
+                            style={[styles.input, { flex: 1 }]}
+                            value={editCitizenExpiries[c.ackn] || ''}
+                            onChangeText={(val) =>
+                              setEditCitizenExpiries((prev) => ({ ...prev, [c.ackn]: val }))
+                            }
+                            placeholder={`Son geçerlilik (${c.expiryDate})`}
+                            placeholderTextColor="#94a3b8"
+                          />
+                          <Pressable
+                            onPress={() => handleUpdateCitizenExpiry(c)}
+                            style={[styles.smallBtn, { backgroundColor: '#166534', justifyContent: 'center' }]}
+                          >
+                            <Text style={styles.smallBtnText}>Tarihi Güncelle</Text>
                           </Pressable>
                         </View>
                       </View>
