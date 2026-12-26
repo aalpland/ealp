@@ -23,6 +23,15 @@ function client() {
   return supabase;
 }
 
+function isMissingTableError(error: any): boolean {
+  if (!error) return false;
+  return (
+    error.code === '42P01' ||
+    error.code === 'PGRST205' ||
+    String(error.message || '').includes('schema cache')
+  );
+}
+
 export async function dbTestConnection(): Promise<{
   ok: boolean;
   errorCode?: string;
@@ -184,9 +193,9 @@ export async function dbLoadAllData(): Promise<AppState> {
   if (czRes.error) throw czRes.error;
   if (rnRes.error) throw rnRes.error;
   if (auRes.error) throw auRes.error;
-  if (msgRes.error && msgRes.error.code !== '42P01') throw msgRes.error;
-  if (archRes.error && archRes.error.code !== '42P01') throw archRes.error;
-  if (archReqRes.error && archReqRes.error.code !== '42P01') throw archReqRes.error;
+  if (msgRes.error && !isMissingTableError(msgRes.error)) throw msgRes.error;
+  if (archRes.error && !isMissingTableError(archRes.error)) throw archRes.error;
+  if (archReqRes.error && !isMissingTableError(archReqRes.error)) throw archReqRes.error;
 
   const auditList: AuditEntry[] = (auRes.data || []).map((l: any) => ({
     id: l.id,
@@ -677,7 +686,7 @@ export async function dbLoadAdminMessages(): Promise<AdminMessage[]> {
     .order('created_at', { ascending: true })
     .limit(200);
   if (error) {
-    if (error.code === '42P01') return [];
+    if (isMissingTableError(error)) return [];
     throw error;
   }
   return (data || []).map(mapAdminMessage);
@@ -715,7 +724,7 @@ export async function dbCreateNotification(
       message,
       created_at: nowStamp(),
     });
-    if (error && error.code !== '42P01') {
+    if (error && !isMissingTableError(error)) {
       console.warn('Notification insert error:', error.message);
     }
   } catch (e) {
@@ -733,7 +742,7 @@ export async function dbLoadNotifications(targetKeys: string[]): Promise<AppNoti
     .order('created_at', { ascending: false })
     .limit(100);
   if (error) {
-    if (error.code === '42P01') return [];
+    if (isMissingTableError(error)) return [];
     throw error;
   }
   return (data || []).map((row: any) => ({
