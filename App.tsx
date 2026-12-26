@@ -120,6 +120,7 @@ export default function App() {
   const [adminTab, setAdminTab] = useState<AdminTab>('overview');
   const [currentUser, setCurrentUser] = useState<AdminAccount | null>(null);
   const [currentCitizen, setCurrentCitizen] = useState<Citizen | null>(null);
+  const [adminViewAsCitizen, setAdminViewAsCitizen] = useState(false);
   const [newCitizenPassword, setNewCitizenPassword] = useState('');
   const [citizenCurrentPass, setCitizenCurrentPass] = useState('');
   const [citizenNewPass, setCitizenNewPass] = useState('');
@@ -171,6 +172,7 @@ export default function App() {
   // Admin Login / First-time Setup
   const [setupDisplayName, setSetupDisplayName] = useState('');
   const [setupAckn, setSetupAckn] = useState('');
+  const [setupSerial, setSetupSerial] = useState('');
   const [setupRole, setSetupRole] = useState('');
   const [setupPassword, setSetupPassword] = useState('');
   const [loginId, setLoginId] = useState('');
@@ -209,6 +211,7 @@ export default function App() {
   // Add Additional Admin
   const [newAdminName, setNewAdminName] = useState('');
   const [newAdminAckn, setNewAdminAckn] = useState('');
+  const [newAdminSerial, setNewAdminSerial] = useState('');
   const [newAdminRole, setNewAdminRole] = useState('');
   const [newAdminPass, setNewAdminPass] = useState('');
   const [promoteCitizenRoles, setPromoteCitizenRoles] = useState<Record<string, string>>({});
@@ -515,39 +518,67 @@ export default function App() {
 
   // First-time Admin Setup
   function handleCreateFirstAdmin() {
+    const ackn = setupAckn.trim();
+    const serial = setupSerial.trim();
     if (
       !setupDisplayName.trim() ||
-      !ID_NUMBER_REGEX.test(setupAckn.trim()) ||
+      !ID_NUMBER_REGEX.test(ackn) ||
+      !serial ||
       !setupRole.trim() ||
       setupPassword.length < 4
     ) {
       showToast(
-        'Lütfen ad soyad, eyaletKodu|sayı biçiminde kimlik numarası, rol ve en az 4 karakterli şifre girin.',
+        'Lütfen ad soyad, eyaletKodu|sayı biçiminde kimlik numarası, seri no, rol ve en az 4 karakterli şifre girin.',
         'error'
       );
       return;
     }
     const admin: AdminAccount = {
       id: generateId(),
-      ackn: setupAckn.trim(),
+      ackn,
       password: setupPassword,
       displayName: setupDisplayName.trim(),
       roleTitle: setupRole.trim(),
       isSuperAdmin: true,
     };
+    const existingCitizen = state.citizens.find((c) => c.ackn === ackn);
+    if (!existingCitizen && state.citizens.some((c) => c.serial === serial)) {
+      showToast('Bu seri numarası zaten kayıtlı. Lütfen farklı bir seri no girin.', 'error');
+      return;
+    }
+    const citizen: Citizen = existingCitizen || {
+      ackn,
+      fullName: admin.displayName,
+      motherName: '',
+      fatherName: '',
+      birthDate: todayISO(),
+      birthPlace: '',
+      region: state.regions[0]?.name || '',
+      serial,
+      issueDate: todayISO(),
+      expiryDate: addYearsISO(state.settings.idValidityYears),
+      profession: admin.roleTitle,
+      oneTimePassword: '',
+      password: admin.password,
+      mustChangePassword: false,
+    };
     setState((prev) => ({
       ...prev,
       admins: [admin],
-      auditLog: appendAudit(prev, admin.displayName, 'İlk yetkili yönetici hesabı oluşturuldu.'),
+      citizens: existingCitizen ? prev.citizens : [citizen, ...prev.citizens],
+      auditLog: appendAudit(prev, admin.displayName, 'İlk yetkili yönetici hesabı ve vatandaşlık kaydı oluşturuldu.'),
     }));
-    dbCreateAdmin(admin, admin.displayName).catch((e: any) => showToast(`Supabase kayıt hatası: ${e?.message || e}`, 'error'));
+    dbCreateAdmin(admin, admin.displayName, existingCitizen ? undefined : citizen).catch((e: any) => showToast(`Supabase kayıt hatası: ${e?.message || e}`, 'error'));
     setCurrentUser(admin);
+    setCurrentCitizen(citizen);
+    setAdminViewAsCitizen(false);
     syncSettingsDraft(state);
     setSetupDisplayName('');
     setSetupAckn('');
+    setSetupSerial('');
     setSetupRole('');
     setSetupPassword('');
-    showToast('Yetkili hesap oluşturuldu ve oturum açıldı.', 'success');
+    showToast('Yetkili hesap ve vatandaşlık kaydı oluşturuldu.', 'success');
   }
 
   // Unified e-Alp Girişi (yetkili ise Ülke Yönetim Panelini, vatandaş ise Vatandaş Hesabını açar)
@@ -559,7 +590,9 @@ export default function App() {
       (a) => (a.ackn === idInput || a.displayName === idInput) && a.password === passInput
     );
     if (acc) {
-      setCurrentCitizen(null);
+      const matchedCitizen = acc.ackn ? state.citizens.find((c) => c.ackn === acc.ackn) || null : null;
+      setCurrentCitizen(matchedCitizen);
+      setAdminViewAsCitizen(false);
       setCurrentUser(acc);
       setLoginId('');
       setLoginPassword('');
@@ -1203,41 +1236,69 @@ export default function App() {
 
   // Add Extra Admin Account
   function handleAddAdmin() {
+    const ackn = newAdminAckn.trim();
+    const existingCitizen = state.citizens.find((c) => c.ackn === ackn);
+    const serial = newAdminSerial.trim();
     if (
       !currentUser ||
       !newAdminName.trim() ||
-      !ID_NUMBER_REGEX.test(newAdminAckn.trim()) ||
+      !ID_NUMBER_REGEX.test(ackn) ||
+      (!existingCitizen && !serial) ||
       newAdminPass.length < 4
     ) {
       showToast(
-        'Lütfen ad soyad, eyaletKodu|sayı biçiminde kimlik numarası ve en az 4 karakterli parola girin.',
+        'Lütfen ad soyad, eyaletKodu|sayı kimlik numarası, seri no (yeni kayıt için) ve en az 4 karakterli parola girin.',
         'error'
       );
       return;
     }
-    if (state.admins.some((a) => a.ackn === newAdminAckn.trim() || a.displayName === newAdminName.trim())) {
+    if (state.admins.some((a) => a.ackn === ackn || a.displayName === newAdminName.trim())) {
       showToast('Bu yetkili adı veya kimlik numarası zaten kayıtlı.', 'error');
+      return;
+    }
+    if (!existingCitizen && state.citizens.some((c) => c.serial === serial)) {
+      showToast('Bu seri numarası zaten kayıtlı. Lütfen farklı bir seri no girin.', 'error');
       return;
     }
     const acc: AdminAccount = {
       id: generateId(),
-      ackn: newAdminAckn.trim(),
+      ackn,
       password: newAdminPass,
       displayName: newAdminName.trim(),
       roleTitle: newAdminRole.trim() || 'Yetkili',
       isSuperAdmin: false,
     };
+    const citizen: Citizen | undefined = existingCitizen
+      ? undefined
+      : {
+          ackn,
+          fullName: acc.displayName,
+          motherName: '',
+          fatherName: '',
+          birthDate: todayISO(),
+          birthPlace: '',
+          region: state.regions[0]?.name || '',
+          serial,
+          issueDate: todayISO(),
+          expiryDate: addYearsISO(state.settings.idValidityYears),
+          profession: acc.roleTitle,
+          oneTimePassword: '',
+          password: acc.password,
+          mustChangePassword: false,
+        };
     setState((prev) => ({
       ...prev,
       admins: [...prev.admins, acc],
+      citizens: citizen ? [citizen, ...prev.citizens] : prev.citizens,
       auditLog: appendAudit(prev, currentUser.displayName, `Yeni yetkili hesap eklendi: ${acc.displayName} (${acc.ackn})`),
     }));
     setNewAdminName('');
     setNewAdminAckn('');
+    setNewAdminSerial('');
     setNewAdminRole('');
     setNewAdminPass('');
-    dbCreateAdmin(acc, currentUser.displayName).catch((e: any) => showToast(`Supabase kayıt hatası: ${e?.message || e}`, 'error'));
-    showToast(`Yetkili eklendi: ${acc.displayName}`, 'success');
+    dbCreateAdmin(acc, currentUser.displayName, citizen).catch((e: any) => showToast(`Supabase kayıt hatası: ${e?.message || e}`, 'error'));
+    showToast(`Yetkili ve vatandaşlık kaydı eklendi: ${acc.displayName}`, 'success');
   }
 
   // Promote Citizen to Admin with Role
@@ -2106,7 +2167,7 @@ export default function App() {
         )}
 
         {/* ==================== e-ALP GİRİŞİ / HESAP ==================== */}
-        {view === 'admin' && !currentUser && currentCitizen && (
+        {view === 'admin' && currentCitizen && (!currentUser || adminViewAsCitizen) && (
           <View style={[styles.card, { gap: 14 }]}>
             <View style={styles.rowBetween}>
               <View>
@@ -2115,16 +2176,28 @@ export default function App() {
                   {currentCitizen.fullName} • {currentCitizen.ackn}
                 </Text>
               </View>
-              <Pressable
-                onPress={() => {
-                  setCurrentCitizen(null);
-                  setView('home');
-                  showToast('Oturum kapatıldı.', 'info');
-                }}
-                style={[styles.secondaryBtn, { borderColor: '#fecaca', backgroundColor: '#fef2f2' }]}
-              >
-                <Text style={[styles.secondaryBtnText, { color: '#991b1b' }]}>Çıkış Yap</Text>
-              </Pressable>
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                {currentUser && (
+                  <Pressable
+                    onPress={() => setAdminViewAsCitizen(false)}
+                    style={styles.secondaryBtn}
+                  >
+                    <Text style={styles.secondaryBtnText}>Yönetim Paneline Dön</Text>
+                  </Pressable>
+                )}
+                <Pressable
+                  onPress={() => {
+                    setCurrentUser(null);
+                    setCurrentCitizen(null);
+                    setAdminViewAsCitizen(false);
+                    setView('home');
+                    showToast('Oturum kapatıldı.', 'info');
+                  }}
+                  style={[styles.secondaryBtn, { borderColor: '#fecaca', backgroundColor: '#fef2f2' }]}
+                >
+                  <Text style={[styles.secondaryBtnText, { color: '#991b1b' }]}>Çıkış Yap</Text>
+                </Pressable>
+              </View>
             </View>
             <View style={styles.listItemCol}>
               <Text style={styles.listItemTitle}>Kayıtlı Kimlik Bilgileri</Text>
@@ -2227,6 +2300,17 @@ export default function App() {
                   />
                 </View>
                 <View>
+                  <Text style={styles.label}>Seri No *</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={setupSerial}
+                    onChangeText={setSetupSerial}
+                    autoCapitalize="characters"
+                    placeholder="Seri numarası"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+                <View>
                   <Text style={styles.label}>Rol / Görev Unvanı *</Text>
                   <TextInput
                     style={styles.input}
@@ -2296,7 +2380,7 @@ export default function App() {
           </View>
         )}
 
-        {view === 'admin' && currentUser && (
+        {view === 'admin' && currentUser && !adminViewAsCitizen && (
           <View style={{ gap: 16 }}>
             {/* Admin Top Bar */}
             <View style={[styles.card, styles.rowBetween, { flexWrap: 'wrap', gap: 10 }]}>
@@ -2306,7 +2390,23 @@ export default function App() {
                   {currentUser.displayName} • {currentUser.roleTitle}
                 </Text>
               </View>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                <Pressable
+                  onPress={() => {
+                    const matched = currentUser.ackn
+                      ? state.citizens.find((c) => c.ackn === currentUser.ackn) || null
+                      : null;
+                    if (!matched) {
+                      showToast('Bu yetkili hesaba bağlı vatandaşlık kaydı bulunamadı.', 'info');
+                      return;
+                    }
+                    setCurrentCitizen(matched);
+                    setAdminViewAsCitizen(true);
+                  }}
+                  style={[styles.secondaryBtn, { backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }]}
+                >
+                  <Text style={[styles.secondaryBtnText, { color: '#0c2340' }]}>Vatandaş e-Alp Panelim</Text>
+                </Pressable>
                 <Pressable
                   onPress={() =>
                     setModalContent({
@@ -3075,6 +3175,14 @@ export default function App() {
                       onChangeText={setNewAdminAckn}
                       autoCapitalize="characters"
                       placeholder="eyaletKodu|numara"
+                      placeholderTextColor="#94a3b8"
+                    />
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
+                      value={newAdminSerial}
+                      onChangeText={setNewAdminSerial}
+                      autoCapitalize="characters"
+                      placeholder="Seri No"
                       placeholderTextColor="#94a3b8"
                     />
                   </View>

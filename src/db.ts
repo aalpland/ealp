@@ -240,8 +240,35 @@ export async function dbSubmitRenewal(req: RenewalRequest): Promise<void> {
   await logAudit(req.fullName, `Yeni kimlik yenileme talebi alındı: ${req.ref}`);
 }
 
-export async function dbCreateAdmin(admin: AdminAccount, actor: string): Promise<void> {
-  const { error } = await client().from('admins').insert({
+export async function dbCreateAdmin(
+  admin: AdminAccount,
+  actor: string,
+  citizen?: Citizen
+): Promise<void> {
+  const sb = client();
+  if (citizen) {
+    const { error: ctErr } = await sb.from('citizens').upsert(
+      {
+        ackn: citizen.ackn,
+        full_name: citizen.fullName,
+        mother_name: citizen.motherName,
+        father_name: citizen.fatherName,
+        birth_date: citizen.birthDate,
+        birth_place: citizen.birthPlace,
+        region: citizen.region,
+        serial: citizen.serial,
+        issue_date: citizen.issueDate,
+        expiry_date: citizen.expiryDate,
+        profession: citizen.profession,
+        one_time_password: citizen.oneTimePassword || '',
+        password: citizen.password || '',
+        must_change_password: Boolean(citizen.mustChangePassword),
+      },
+      { onConflict: 'ackn' }
+    );
+    if (ctErr) throw ctErr;
+  }
+  const { error } = await sb.from('admins').insert({
     id: admin.id,
     ackn: admin.ackn || null,
     display_name: admin.displayName,
