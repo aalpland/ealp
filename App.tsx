@@ -15,7 +15,10 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createEmptyState } from './src/storage';
+
+const REMEMBER_KEY = 'ealp_remember_login';
 import {
   dbAddRegion,
   dbApproveCitizenship,
@@ -208,6 +211,7 @@ export default function App() {
   const [setupPassword, setSetupPassword] = useState('');
   const [loginId, setLoginId] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
 
   // Admin Filters & Search
   const [czFilter, setCzFilter] = useState<'all' | RequestStatus>('all');
@@ -273,6 +277,35 @@ export default function App() {
       const all = await dbLoadAllData();
       setState(all);
       syncSettingsDraft(all);
+      try {
+        const raw = await AsyncStorage.getItem(REMEMBER_KEY);
+        if (raw) {
+          const saved = JSON.parse(raw) as { kind?: string; id?: string; password?: string };
+          if (saved.kind === 'admin' && saved.id && saved.password) {
+            const acc = all.admins.find(
+              (a) => (a.ackn === saved.id || a.displayName === saved.id) && a.password === saved.password
+            );
+            if (acc) {
+              const matchedCt = acc.ackn ? all.citizens.find((c) => c.ackn === acc.ackn) || null : null;
+              setCurrentUser(acc);
+              setCurrentCitizen(matchedCt);
+              setAdminViewAsCitizen(false);
+            } else {
+              await AsyncStorage.removeItem(REMEMBER_KEY);
+            }
+          } else if (saved.kind === 'citizen' && saved.id && saved.password) {
+            const ct = all.citizens.find((c) => c.ackn === saved.id && c.password === saved.password);
+            if (ct) {
+              setCurrentUser(null);
+              setCurrentCitizen(ct);
+            } else {
+              await AsyncStorage.removeItem(REMEMBER_KEY);
+            }
+          }
+        }
+      } catch {
+        // Sessizce yoksay
+      }
     } catch (err: any) {
       setSupabaseErrorCode(err?.code ? `SB-${err.code}` : 'SB-LOAD-ERR');
     } finally {
@@ -703,6 +736,14 @@ export default function App() {
       setCurrentCitizen(matchedCitizen);
       setAdminViewAsCitizen(false);
       setCurrentUser(acc);
+      if (rememberMe) {
+        AsyncStorage.setItem(
+          REMEMBER_KEY,
+          JSON.stringify({ kind: 'admin', id: idInput, password: passInput })
+        ).catch(() => {});
+      } else {
+        AsyncStorage.removeItem(REMEMBER_KEY).catch(() => {});
+      }
       setLoginId('');
       setLoginPassword('');
       syncSettingsDraft(state);
@@ -731,6 +772,14 @@ export default function App() {
       if (hasPerm && passInput === ct.password) {
         setCurrentUser(null);
         setCurrentCitizen(ct);
+        if (rememberMe) {
+          AsyncStorage.setItem(
+            REMEMBER_KEY,
+            JSON.stringify({ kind: 'citizen', id: ct.ackn, password: passInput })
+          ).catch(() => {});
+        } else {
+          AsyncStorage.removeItem(REMEMBER_KEY).catch(() => {});
+        }
         setLoginId('');
         setLoginPassword('');
         showToast(`Hoş geldiniz, ${ct.fullName}`, 'success');
@@ -2756,6 +2805,7 @@ export default function App() {
                 )}
                 <Pressable
                   onPress={() => {
+                    AsyncStorage.removeItem(REMEMBER_KEY).catch(() => {});
                     setCurrentUser(null);
                     setCurrentCitizen(null);
                     setAdminViewAsCitizen(false);
@@ -2980,6 +3030,17 @@ export default function App() {
                     placeholderTextColor="#94a3b8"
                   />
                 </View>
+                <Pressable
+                  onPress={() => setRememberMe((v) => !v)}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2 }}
+                >
+                  <Ionicons
+                    name={rememberMe ? 'checkbox' : 'square-outline'}
+                    size={20}
+                    color={rememberMe ? '#0c2340' : '#64748b'}
+                  />
+                  <Text style={styles.bodyTextSmall}>Beni Hatırla</Text>
+                </Pressable>
                 <Pressable onPress={handleEAlpLogin} style={styles.primaryBtn}>
                   <Ionicons name="log-in" size={16} color="#fff" />
                   <Text style={styles.primaryBtnText}>e-Alp Girişi Yap</Text>
@@ -3042,6 +3103,7 @@ export default function App() {
                 </Pressable>
                 <Pressable
                   onPress={() => {
+                    AsyncStorage.removeItem(REMEMBER_KEY).catch(() => {});
                     setCurrentUser(null);
                     setView('home');
                     showToast('Oturum kapatıldı.', 'info');
