@@ -2212,6 +2212,7 @@ export default function App() {
             <View style={styles.listItemCol}>
               <Text style={styles.listItemTitle}>Kayıtlı Kimlik Bilgileri</Text>
               <Text style={styles.bodyTextSmall}>Anne / Baba Adı: {currentCitizen.motherName || '—'} / {currentCitizen.fatherName || '—'}</Text>
+              <Text style={styles.bodyTextSmall}>Doğum Yeri: {currentCitizen.birthPlace || '—'}</Text>
               <Text style={styles.bodyTextSmall}>Bölge / Eyalet: {currentCitizen.region}</Text>
               <Text style={styles.bodyTextSmall}>Seri No: {currentCitizen.serial}</Text>
               <Text style={styles.bodyTextSmall}>
@@ -2810,6 +2811,7 @@ export default function App() {
                                   <View style={{ gap: 6 }}>
                                     <Text style={styles.bodyText}><Text style={styles.bold}>Kimlik No:</Text> {c.ackn}</Text>
                                     <Text style={styles.bodyText}><Text style={styles.bold}>Anne / Baba Adı:</Text> {c.motherName || '—'} / {c.fatherName || '—'}</Text>
+                                    <Text style={styles.bodyText}><Text style={styles.bold}>Doğum Yeri:</Text> {c.birthPlace || '—'}</Text>
                                     <Text style={styles.bodyText}><Text style={styles.bold}>Bölge / Eyalet:</Text> {c.region}</Text>
                                     <Text style={styles.bodyText}><Text style={styles.bold}>Seri No:</Text> {c.serial}</Text>
                                     <Text style={styles.bodyText}><Text style={styles.bold}>Meslek:</Text> {c.profession}</Text>
