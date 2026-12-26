@@ -885,3 +885,20 @@ export async function dbDeleteArchiveRequest(
   if (error) throw error;
   await logAudit(actor, `${ref} (${title}) arşiv talebi silindi.`);
 }
+
+export async function dbUploadArchivePdf(
+  ref: string,
+  fileName: string,
+  body: ArrayBuffer | Blob | Uint8Array
+): Promise<string> {
+  const sb = client();
+  const safeName = fileName.replace(/[^A-Za-z0-9._-]/g, '_') || 'sonuc.pdf';
+  const path = `${ref}-${Date.now()}-${safeName}`;
+  const { error } = await sb.storage.from('archive-pdfs').upload(path, body, {
+    contentType: 'application/pdf',
+    upsert: true,
+  });
+  if (error) throw error;
+  const { data } = sb.storage.from('archive-pdfs').getPublicUrl(path);
+  return data.publicUrl;
+}

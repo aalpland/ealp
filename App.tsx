@@ -57,7 +57,9 @@ import {
   dbApproveArchiveAddition,
   dbRejectArchiveRequest,
   dbDeleteArchiveRequest,
+  dbUploadArchivePdf,
 } from './src/db';
+import * as DocumentPicker from 'expo-document-picker';
 import { ensurePhoneNotificationPermission, sendLocalPhoneNotification } from './src/notify';
 import {
   AdminAccount,
@@ -194,6 +196,7 @@ export default function App() {
   const [arAddDate, setArAddDate] = useState('');
   const [arAddSummary, setArAddSummary] = useState('');
   const [arPdfUrls, setArPdfUrls] = useState<Record<string, string>>({});
+  const [arUploadingRef, setArUploadingRef] = useState<string | null>(null);
   const [trackResult, setTrackResult] = useState<{
     kind: 'citizenship' | 'renewal' | 'archive' | 'citizen' | 'none';
     cz?: CitizenshipApp;
@@ -3551,6 +3554,41 @@ export default function App() {
                     )}
                     {req.status === 'pending' && req.requestType === 'query' && (
                       <View style={{ gap: 6, marginTop: 4 }}>
+                        <Pressable
+                          disabled={arUploadingRef === req.ref}
+                          onPress={async () => {
+                            try {
+                              const picked = await DocumentPicker.getDocumentAsync({
+                                type: 'application/pdf',
+                                copyToCacheDirectory: true,
+                              });
+                              if (picked.canceled || !picked.assets?.length) return;
+                              const asset = picked.assets[0];
+                              setArUploadingRef(req.ref);
+                              const fileObj = (asset as any).file;
+                              const body = fileObj
+                                ? (fileObj as Blob)
+                                : await (await fetch(asset.uri)).arrayBuffer();
+                              const publicUrl = await dbUploadArchivePdf(
+                                req.ref,
+                                asset.name || 'sonuc.pdf',
+                                body
+                              );
+                              setArPdfUrls((prev) => ({ ...prev, [req.ref]: publicUrl }));
+                              showToast('PDF yüklendi. Tamamla / PDF Yükle ile yayınlayın.', 'success');
+                            } catch (e: any) {
+                              showToast(`PDF yükleme hatası: ${e?.message || e}`, 'error');
+                            } finally {
+                              setArUploadingRef(null);
+                            }
+                          }}
+                          style={[styles.secondaryBtn, { alignSelf: 'flex-start' }]}
+                        >
+                          <Ionicons name="cloud-upload-outline" size={15} color="#0c2340" />
+                          <Text style={styles.secondaryBtnText}>
+                            {arUploadingRef === req.ref ? 'PDF Yükleniyor...' : 'PDF Dosyası Seç ve Yükle'}
+                          </Text>
+                        </Pressable>
                         <TextInput
                           style={styles.input}
                           value={arPdfUrls[req.ref] || ''}
