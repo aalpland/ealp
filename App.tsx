@@ -50,16 +50,7 @@ import {
   dbLoadNotifications,
   dbSendAdminMessage,
   dbUpdateRegion,
-  dbCreateArchiveDoc,
-  dbDeleteArchiveDoc,
-  dbSubmitArchiveRequest,
-  dbCompleteArchiveQuery,
-  dbApproveArchiveAddition,
-  dbRejectArchiveRequest,
-  dbDeleteArchiveRequest,
-  dbUploadArchivePdf,
 } from './src/db';
-import * as DocumentPicker from 'expo-document-picker';
 import { ensurePhoneNotificationPermission, sendLocalPhoneNotification } from './src/notify';
 import {
   AdminAccount,
@@ -68,8 +59,6 @@ import {
   AppNotification,
   AppState,
   AppView,
-  ArchiveDoc,
-  ArchiveRequest,
   Citizen,
   CitizenshipApp,
   RenewalRequest,
@@ -178,30 +167,10 @@ export default function App() {
   // Track Lookup
   const [trackInput, setTrackInput] = useState('');
   const [portalSearch, setPortalSearch] = useState('');
-  const [archiveSearch, setArchiveSearch] = useState('');
-  const [archiveCategory, setArchiveCategory] = useState('Tümü');
-  const [archDocNo, setArchDocNo] = useState('');
-  const [archTitle, setArchTitle] = useState('');
-  const [archCategory, setArchCategory] = useState('');
-  const [archDate, setArchDate] = useState('');
-  const [archSummary, setArchSummary] = useState('');
-  const [archiveMode, setArchiveMode] = useState<'query' | 'addition'>('query');
-  const [arReqName, setArReqName] = useState('');
-  const [arReqContact, setArReqContact] = useState('');
-  const [arQueryTitle, setArQueryTitle] = useState('');
-  const [arQueryText, setArQueryText] = useState('');
-  const [arAddDocNo, setArAddDocNo] = useState('');
-  const [arAddCategory, setArAddCategory] = useState('');
-  const [arAddTitle, setArAddTitle] = useState('');
-  const [arAddDate, setArAddDate] = useState('');
-  const [arAddSummary, setArAddSummary] = useState('');
-  const [arPdfUrls, setArPdfUrls] = useState<Record<string, string>>({});
-  const [arUploadingRef, setArUploadingRef] = useState<string | null>(null);
   const [trackResult, setTrackResult] = useState<{
-    kind: 'citizenship' | 'renewal' | 'archive' | 'citizen' | 'none';
+    kind: 'citizenship' | 'renewal' | 'citizen' | 'none';
     cz?: CitizenshipApp;
     rn?: RenewalRequest;
-    ar?: ArchiveRequest;
     ct?: Citizen;
     query?: string;
   } | null>(null);
@@ -617,13 +586,6 @@ export default function App() {
       setTrackResult({ kind: 'renewal', rn, ct, query: q });
       const keys = currentUser || currentCitizen ? [rn.ref, rn.ackn] : [rn.ref];
       dbLoadNotifications(keys).then(setTrackNotifications).catch(() => {});
-      return;
-    }
-
-    const ar = state.archiveRequests.find((x) => x.ref.toUpperCase() === q);
-    if (ar) {
-      setTrackResult({ kind: 'archive', ar, query: q });
-      dbLoadNotifications([ar.ref]).then(setTrackNotifications).catch(() => {});
       return;
     }
 
@@ -1701,7 +1663,6 @@ export default function App() {
             { id: 'home', label: 'Ana Sayfa', icon: 'home-outline' },
             { id: 'citizenship', label: 'Vatandaşlık Kaydı', icon: 'person-add-outline' },
             { id: 'track', label: 'Başvuru Sorgulama', icon: 'search-outline' },
-            { id: 'archive', label: 'Devlet Arşivi', icon: 'library-outline' },
             ...(currentUser || currentCitizen
               ? [{ id: 'renewal', label: 'Kimlik Yenileme', icon: 'card-outline' }]
               : []),
@@ -1815,26 +1776,18 @@ export default function App() {
                 const services = [
                   { id: 'citizenship' as AppView, label: 'Vatandaşlık Kaydı', desc: 'Yeni vatandaşlık başvurusu oluştur' },
                   { id: 'track' as AppView, label: 'Başvuru Sorgulama', desc: 'Takip koduyla başvuru durumunu gör' },
-                  { id: 'archive' as AppView, label: 'Devlet Arşivi', desc: 'Resmi belgeler ve tarihi kayıtlar kurumu' },
                   ...(currentUser || currentCitizen
                     ? [{ id: 'renewal' as AppView, label: 'Kimlik Yenileme', desc: 'Yeni seri no ile kimlik yenileme talebi' }]
                     : []),
                   { id: 'admin' as AppView, label: 'e-Alp Girişi', desc: 'Vatandaş ve yetkili hesap girişi' },
                 ].filter((s) => s.label.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q));
-                const archiveHits = state.archiveDocs.filter(
-                  (d) =>
-                    d.title.toLowerCase().includes(q) ||
-                    d.docNo.toLowerCase().includes(q) ||
-                    d.category.toLowerCase().includes(q) ||
-                    d.summary.toLowerCase().includes(q)
-                );
                 const decreeHits = state.decrees.filter(
                   (d) => d.title.toLowerCase().includes(q) || d.summary.toLowerCase().includes(q)
                 );
                 const regionHits = state.regions.filter(
                   (r) => r.name.toLowerCase().includes(q) || r.center.toLowerCase().includes(q)
                 );
-                const total = services.length + archiveHits.length + decreeHits.length + regionHits.length;
+                const total = services.length + decreeHits.length + regionHits.length;
                 return (
                   <View style={{ gap: 8 }}>
                     {services.map((s) => (
@@ -1845,21 +1798,6 @@ export default function App() {
                       >
                         <Text style={[styles.listItemTitle, { fontSize: 13 }]}>{s.label}</Text>
                         <Text style={styles.bodyTextSmall}>{s.desc}</Text>
-                      </Pressable>
-                    ))}
-                    {archiveHits.map((d) => (
-                      <Pressable
-                        key={d.id}
-                        onPress={() => {
-                          setArchiveSearch(portalSearch.trim());
-                          setView('archive');
-                        }}
-                        style={[styles.listItemCol, { gap: 2 }]}
-                      >
-                        <Text style={[styles.listItemTitle, { fontSize: 13 }]}>
-                          Devlet Arşivi: {d.title} {d.docNo ? `(${d.docNo})` : ''}
-                        </Text>
-                        <Text style={styles.bodyTextSmall}>{d.category} • {d.summary || 'İçerik özeti yok'}</Text>
                       </Pressable>
                     ))}
                     {decreeHits.map((d) => (
@@ -2416,52 +2354,6 @@ export default function App() {
               </View>
             )}
 
-            {trackResult?.kind === 'archive' && trackResult.ar && (
-              <View style={[styles.card, { gap: 10 }]}>
-                <View style={styles.rowBetween}>
-                  <Text style={styles.codeTitle}>{trackResult.ar.ref}</Text>
-                  {renderStatusBadge(trackResult.ar.status)}
-                </View>
-                <Text style={styles.bodyText}>
-                  <Text style={styles.bold}>
-                    {trackResult.ar.requestType === 'query'
-                      ? 'Devlet Arşivi Sorgu Talebi'
-                      : 'Devlet Arşivi Ekleme Talebi'}
-                  </Text>{' '}
-                  • {trackResult.ar.requesterName}
-                </Text>
-                <Text style={styles.bodyTextSmall}>
-                  Konu / Başlık: {trackResult.ar.title}
-                  {trackResult.ar.docNo ? ` (${trackResult.ar.docNo})` : ''}
-                </Text>
-                {!!trackResult.ar.queryText && (
-                  <Text style={styles.bodyText}>{trackResult.ar.queryText}</Text>
-                )}
-                {!!trackResult.ar.summary && (
-                  <Text style={styles.bodyText}>{trackResult.ar.summary}</Text>
-                )}
-                {trackResult.ar.status === 'pending' && (
-                  <Text style={styles.noteBox}>
-                    {trackResult.ar.requestType === 'query'
-                      ? 'Sorgunuz incelenmektedir. Bu işlem birkaç iş günü sürer; tamamlandığında sonuç PDF olarak burada yayınlanır.'
-                      : 'Ekleme talebiniz incelenmektedir. Onaylanması birkaç iş günü sürer; onaylandığında Devlet Arşivine eklenir.'}
-                  </Text>
-                )}
-                {!!trackResult.ar.decisionNote && trackResult.ar.status !== 'pending' && (
-                  <Text style={styles.noteBox}>{trackResult.ar.decisionNote}</Text>
-                )}
-                {!!trackResult.ar.resultPdfUrl && (
-                  <Pressable
-                    onPress={() => Linking.openURL(trackResult.ar!.resultPdfUrl)}
-                    style={[styles.primaryBtn, { alignSelf: 'flex-start', backgroundColor: '#b91c1c' }]}
-                  >
-                    <Ionicons name="document-text-outline" size={16} color="#fff" />
-                    <Text style={styles.primaryBtnText}>Sonuç PDF&apos;ini Aç</Text>
-                  </Pressable>
-                )}
-              </View>
-            )}
-
             {trackResult?.kind === 'citizen' && trackResult.ct && (
               <View style={[styles.card, { gap: 6 }]}>
                 <Text style={styles.cardTitle}>Aktif Vatandaş Kaydı</Text>
@@ -2486,304 +2378,6 @@ export default function App() {
                 ))}
               </View>
             )}
-          </View>
-        )}
-
-        {/* ==================== DEVLET ARŞİVİ ==================== */}
-        {view === 'archive' && (
-          <View style={{ gap: 16 }}>
-            <View style={styles.card}>
-              <View style={styles.cardTitleRow}>
-                <Ionicons name="library-outline" size={22} color="#0c2340" />
-                <Text style={styles.pageHeading}>Devlet Arşivi</Text>
-              </View>
-              <Text style={styles.pageSub}>
-                Alp Özgür Cumhuriyeti resmi belge, karar ve tarihi kayıt arşivi.
-              </Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
-                {[
-                  { id: 'query' as const, label: 'Sorgu Çalıştır', icon: 'document-text-outline' },
-                  { id: 'addition' as const, label: 'Ekleme Yap', icon: 'add-circle-outline' },
-                ].map((m) => {
-                  const active = archiveMode === m.id;
-                  return (
-                    <Pressable
-                      key={m.id}
-                      onPress={() => setArchiveMode(m.id)}
-                      style={[
-                        styles.secondaryBtn,
-                        active && { backgroundColor: '#0c2340', borderColor: '#0c2340' },
-                      ]}
-                    >
-                      <Ionicons
-                        name={m.icon as keyof typeof Ionicons.glyphMap}
-                        size={15}
-                        color={active ? '#fff' : '#0c2340'}
-                      />
-                      <Text style={[styles.secondaryBtnText, active && { color: '#fff' }]}>
-                        {m.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            {archiveMode === 'query' && (
-              <View style={[styles.card, { gap: 10 }]}>
-                <Text style={styles.cardTitle}>Arşiv Sorgu Talebi (Sorgu Çalıştır)</Text>
-                <Text style={styles.noteBox}>
-                  Bu işlem birkaç iş günü sürer. Sonuç PDF olarak yüklenir ve Başvuru Sorgulama ekranında takip kodunuzla görüntülenir.
-                </Text>
-                <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
-                  <View style={styles.fieldCol}>
-                    <Text style={styles.label}>Ad Soyad *</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={arReqName}
-                      onChangeText={setArReqName}
-                      placeholder="Adınız ve soyadınız"
-                      placeholderTextColor="#94a3b8"
-                    />
-                  </View>
-                  <View style={styles.fieldCol}>
-                    <Text style={styles.label}>İletişim (E-posta / Kimlik No)</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={arReqContact}
-                      onChangeText={setArReqContact}
-                      placeholder="İsteğe bağlı"
-                      placeholderTextColor="#94a3b8"
-                    />
-                  </View>
-                </View>
-                <View>
-                  <Text style={styles.label}>Sorgu Konusu / Başlık *</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={arQueryTitle}
-                    onChangeText={setArQueryTitle}
-                    placeholder="Aramak istediğiniz belge veya konu"
-                    placeholderTextColor="#94a3b8"
-                  />
-                </View>
-                <View>
-                  <Text style={styles.label}>Sorgu Detayları *</Text>
-                  <TextInput
-                    style={[styles.input, { minHeight: 80, textAlignVertical: 'top' }]}
-                    multiline
-                    value={arQueryText}
-                    onChangeText={setArQueryText}
-                    placeholder="Dönem, belge no veya aranacak bilgileri detaylı yazın..."
-                    placeholderTextColor="#94a3b8"
-                  />
-                </View>
-                <Pressable
-                  onPress={() => {
-                    if (!arReqName.trim() || !arQueryTitle.trim() || !arQueryText.trim()) {
-                      showToast('Lütfen ad soyad, sorgu konusu ve detaylarını doldurun.', 'error');
-                      return;
-                    }
-                    const ref = generateRef('ARV');
-                    const req: ArchiveRequest = {
-                      ref,
-                      requestType: 'query',
-                      requesterName: arReqName.trim(),
-                      requesterContact: arReqContact.trim(),
-                      docNo: '',
-                      title: arQueryTitle.trim(),
-                      category: 'Sorgu',
-                      queryText: arQueryText.trim(),
-                      docDate: todayISO(),
-                      summary: '',
-                      status: 'pending',
-                      decisionNote: '',
-                      resultPdfUrl: '',
-                      createdAt: nowStamp(),
-                    };
-                    setState((prev) => ({
-                      ...prev,
-                      archiveRequests: [req, ...prev.archiveRequests],
-                      auditLog: appendAudit(prev, req.requesterName, `Devlet Arşivi sorgu talebi oluşturuldu: ${ref}`),
-                    }));
-                    dbSubmitArchiveRequest(req).catch((e: any) =>
-                      showToast(`Supabase kayıt hatası: ${e?.message || e}`, 'error')
-                    );
-                    setArReqName('');
-                    setArReqContact('');
-                    setArQueryTitle('');
-                    setArQueryText('');
-                    setModalContent({
-                      title: 'Arşiv Sorgu Talebi Alındı',
-                      body: (
-                        <View style={{ gap: 10, alignItems: 'center' }}>
-                          <Ionicons name="document-text-outline" size={40} color="#0c2340" />
-                          <Text style={styles.modalTextCenter}>
-                            Talebiniz kaydedildi. İşlem birkaç iş günü sürer ve sonuç PDF olarak yüklenir.
-                          </Text>
-                          <View style={styles.refBox}>
-                            <Text style={styles.refBoxLabel}>TAKİP KODUNUZ</Text>
-                            <Text style={styles.refBoxCode}>{ref}</Text>
-                          </View>
-                        </View>
-                      ),
-                    });
-                    showToast(`Sorgu talebi alındı: ${ref}`, 'success');
-                  }}
-                  style={styles.primaryBtn}
-                >
-                  <Ionicons name="paper-plane-outline" size={16} color="#fff" />
-                  <Text style={styles.primaryBtnText}>Sorguyu Gönder</Text>
-                </Pressable>
-              </View>
-            )}
-
-            {archiveMode === 'addition' && (
-              <View style={[styles.card, { gap: 10 }]}>
-                <Text style={styles.cardTitle}>Arşive Belge Ekleme Talebi (Ekleme Yap)</Text>
-                <Text style={styles.noteBox}>
-                  Bu ekleme talebinin onaylanması birkaç iş günü sürer. Süreci Başvuru Sorgulama ekranında takip kodunuzla takip edebilirsiniz.
-                </Text>
-                <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
-                  <View style={styles.fieldCol}>
-                    <Text style={styles.label}>Ad Soyad *</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={arReqName}
-                      onChangeText={setArReqName}
-                      placeholder="Adınız ve soyadınız"
-                      placeholderTextColor="#94a3b8"
-                    />
-                  </View>
-                  <View style={styles.fieldCol}>
-                    <Text style={styles.label}>İletişim (E-posta / Kimlik No)</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={arReqContact}
-                      onChangeText={setArReqContact}
-                      placeholder="İsteğe bağlı"
-                      placeholderTextColor="#94a3b8"
-                    />
-                  </View>
-                </View>
-                <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
-                  <View style={styles.fieldCol}>
-                    <Text style={styles.label}>Belge No</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={arAddDocNo}
-                      onChangeText={setArAddDocNo}
-                      placeholder="Varsa belge numarası"
-                      placeholderTextColor="#94a3b8"
-                    />
-                  </View>
-                  <View style={styles.fieldCol}>
-                    <Text style={styles.label}>Kategori</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={arAddCategory}
-                      onChangeText={setArAddCategory}
-                      placeholder="Genel, Kanun, Antlaşma..."
-                      placeholderTextColor="#94a3b8"
-                    />
-                  </View>
-                </View>
-                <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
-                  <View style={styles.fieldCol}>
-                    <Text style={styles.label}>Belge Başlığı *</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={arAddTitle}
-                      onChangeText={setArAddTitle}
-                      placeholder="Belge başlığı"
-                      placeholderTextColor="#94a3b8"
-                    />
-                  </View>
-                  <View style={styles.fieldCol}>
-                    <Text style={styles.label}>Belge Tarihi (YYYY-AA-GG)</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={arAddDate}
-                      onChangeText={setArAddDate}
-                      placeholder={todayISO()}
-                      placeholderTextColor="#94a3b8"
-                    />
-                  </View>
-                </View>
-                <View>
-                  <Text style={styles.label}>Özet / İçerik *</Text>
-                  <TextInput
-                    style={[styles.input, { minHeight: 80, textAlignVertical: 'top' }]}
-                    multiline
-                    value={arAddSummary}
-                    onChangeText={setArAddSummary}
-                    placeholder="Eklenmesini istediğiniz belgenin özeti veya metni..."
-                    placeholderTextColor="#94a3b8"
-                  />
-                </View>
-                <Pressable
-                  onPress={() => {
-                    if (!arReqName.trim() || !arAddTitle.trim() || !arAddSummary.trim()) {
-                      showToast('Lütfen ad soyad, belge başlığı ve özet/içerik alanlarını doldurun.', 'error');
-                      return;
-                    }
-                    const ref = generateRef('DAE');
-                    const req: ArchiveRequest = {
-                      ref,
-                      requestType: 'addition',
-                      requesterName: arReqName.trim(),
-                      requesterContact: arReqContact.trim(),
-                      docNo: arAddDocNo.trim(),
-                      title: arAddTitle.trim(),
-                      category: arAddCategory.trim() || 'Genel',
-                      queryText: '',
-                      docDate: arAddDate.trim() || todayISO(),
-                      summary: arAddSummary.trim(),
-                      status: 'pending',
-                      decisionNote: '',
-                      resultPdfUrl: '',
-                      createdAt: nowStamp(),
-                    };
-                    setState((prev) => ({
-                      ...prev,
-                      archiveRequests: [req, ...prev.archiveRequests],
-                      auditLog: appendAudit(prev, req.requesterName, `Devlet Arşivi ekleme talebi oluşturuldu: ${ref}`),
-                    }));
-                    dbSubmitArchiveRequest(req).catch((e: any) =>
-                      showToast(`Supabase kayıt hatası: ${e?.message || e}`, 'error')
-                    );
-                    setArReqName('');
-                    setArReqContact('');
-                    setArAddDocNo('');
-                    setArAddCategory('');
-                    setArAddTitle('');
-                    setArAddDate('');
-                    setArAddSummary('');
-                    setModalContent({
-                      title: 'Arşiv Ekleme Talebi Alındı',
-                      body: (
-                        <View style={{ gap: 10, alignItems: 'center' }}>
-                          <Ionicons name="add-circle-outline" size={40} color="#0c2340" />
-                          <Text style={styles.modalTextCenter}>
-                            Talebiniz kaydedildi. Onaylanması birkaç iş günü sürer.
-                          </Text>
-                          <View style={styles.refBox}>
-                            <Text style={styles.refBoxLabel}>TAKİP KODUNUZ</Text>
-                            <Text style={styles.refBoxCode}>{ref}</Text>
-                          </View>
-                        </View>
-                      ),
-                    });
-                    showToast(`Ekleme talebi alındı: ${ref}`, 'success');
-                  }}
-                  style={styles.primaryBtn}
-                >
-                  <Ionicons name="paper-plane-outline" size={16} color="#fff" />
-                  <Text style={styles.primaryBtnText}>Ekleme Talebini Gönder</Text>
-                </Pressable>
-              </View>
-            )}
-
           </View>
         )}
 
@@ -3125,7 +2719,6 @@ export default function App() {
                 { id: 'citizenship', label: `Vatandaşlık (${pendingCzCount})` },
                 { id: 'renewals', label: `Kimlik Yenileme (${pendingRnCount})` },
                 { id: 'registry', label: `Nüfus Kütüğü (${state.citizens.length})` },
-                { id: 'archive', label: 'Devlet Arşivi' },
                 { id: 'chat', label: 'Yetkili Sohbet' },
                 { id: 'settings', label: 'Ülke Ayarları' },
               ].map((t) => {
@@ -3516,216 +3109,6 @@ export default function App() {
             )}
 
             {/* Admin Chat Tab */}
-            {adminTab === 'archive' && (
-              <View style={[styles.card, { gap: 10 }]}>
-                <Text style={styles.cardTitle}>Devlet Arşivi Talepleri ({state.archiveRequests.length})</Text>
-                <Text style={styles.bodyTextSmall}>
-                  Vatandaşlardan gelen Sorgu Çalıştır ve Ekleme Yap taleplerini buradan yönetin. Sorgu taleplerine sonuç PDF bağlantısını eklediğinizde takip koduna bildirim gider.
-                </Text>
-                {state.archiveRequests.length === 0 ? (
-                  <Text style={styles.bodyTextSmall}>Henüz Devlet Arşivi talebi bulunmuyor.</Text>
-                ) : (
-                state.archiveRequests.map((req) => (
-                  <View key={req.ref} style={[styles.listItemCol, { gap: 6 }]}>
-                    <View style={styles.rowBetween}>
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <Text style={styles.listItemTitle}>
-                          {req.ref} • {req.requestType === 'query' ? 'Sorgu Talebi' : 'Ekleme Talebi'}
-                        </Text>
-                        <Text style={styles.bodyTextSmall}>
-                          {req.requesterName} {req.requesterContact ? `(${req.requesterContact})` : ''} • {req.createdAt}
-                        </Text>
-                      </View>
-                      {renderStatusBadge(req.status)}
-                    </View>
-                    <Text style={[styles.bodyText, styles.bold]}>
-                      {req.title} {req.docNo ? `(${req.docNo})` : ''}
-                    </Text>
-                    {!!req.queryText && <Text style={styles.bodyTextSmall}>{req.queryText}</Text>}
-                    {!!req.summary && <Text style={styles.bodyTextSmall}>{req.summary}</Text>}
-                    {!!req.resultPdfUrl && (
-                      <Pressable
-                        onPress={() => Linking.openURL(req.resultPdfUrl)}
-                        style={[styles.secondaryBtn, { alignSelf: 'flex-start' }]}
-                      >
-                        <Ionicons name="document-text-outline" size={14} color="#0c2340" />
-                        <Text style={styles.secondaryBtnText}>Yüklenen PDF&apos;i Aç</Text>
-                      </Pressable>
-                    )}
-                    {req.status === 'pending' && req.requestType === 'query' && (
-                      <View style={{ gap: 6, marginTop: 4 }}>
-                        <Pressable
-                          disabled={arUploadingRef === req.ref}
-                          onPress={async () => {
-                            try {
-                              const picked = await DocumentPicker.getDocumentAsync({
-                                type: 'application/pdf',
-                                copyToCacheDirectory: true,
-                              });
-                              if (picked.canceled || !picked.assets?.length) return;
-                              const asset = picked.assets[0];
-                              setArUploadingRef(req.ref);
-                              const fileObj = (asset as any).file;
-                              const body = fileObj
-                                ? (fileObj as Blob)
-                                : await (await fetch(asset.uri)).arrayBuffer();
-                              const publicUrl = await dbUploadArchivePdf(
-                                req.ref,
-                                asset.name || 'sonuc.pdf',
-                                body
-                              );
-                              setArPdfUrls((prev) => ({ ...prev, [req.ref]: publicUrl }));
-                              showToast('PDF yüklendi. Tamamla / PDF Yükle ile yayınlayın.', 'success');
-                            } catch (e: any) {
-                              showToast(`PDF yükleme hatası: ${e?.message || e}`, 'error');
-                            } finally {
-                              setArUploadingRef(null);
-                            }
-                          }}
-                          style={[styles.secondaryBtn, { alignSelf: 'flex-start' }]}
-                        >
-                          <Ionicons name="cloud-upload-outline" size={15} color="#0c2340" />
-                          <Text style={styles.secondaryBtnText}>
-                            {arUploadingRef === req.ref ? 'PDF Yükleniyor...' : 'PDF Dosyası Seç ve Yükle'}
-                          </Text>
-                        </Pressable>
-                        <TextInput
-                          style={styles.input}
-                          value={arPdfUrls[req.ref] || ''}
-                          onChangeText={(v) => setArPdfUrls((prev) => ({ ...prev, [req.ref]: v }))}
-                          placeholder="Sonuç PDF bağlantısı (https://...)"
-                          placeholderTextColor="#94a3b8"
-                        />
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                          <Pressable
-                            onPress={() => {
-                              const pdfUrl = (arPdfUrls[req.ref] || '').trim();
-                              if (!pdfUrl) {
-                                showToast('Lütfen sonuç PDF bağlantısını girin.', 'error');
-                                return;
-                              }
-                              setState((prev) => ({
-                                ...prev,
-                                archiveRequests: prev.archiveRequests.map((x) =>
-                                  x.ref === req.ref
-                                    ? {
-                                        ...x,
-                                        status: 'approved',
-                                        resultPdfUrl: pdfUrl,
-                                        decisionNote: `${currentUser.displayName} tarafından tamamlandı. Sonuç PDF yüklendi.`,
-                                      }
-                                    : x
-                                ),
-                              }));
-                              dbCompleteArchiveQuery(req.ref, req.title, pdfUrl, currentUser.displayName).catch((e: any) =>
-                                showToast(`Güncelleme hatası: ${e?.message || e}`, 'error')
-                              );
-                              showToast('Sorgu tamamlandı ve PDF yüklendi.', 'success');
-                            }}
-                            style={[styles.primaryBtn, { backgroundColor: '#166534', paddingVertical: 6 }]}
-                          >
-                            <Text style={styles.primaryBtnText}>Tamamla / PDF Yükle</Text>
-                          </Pressable>
-                          <Pressable
-                            onPress={() => {
-                              setState((prev) => ({
-                                ...prev,
-                                archiveRequests: prev.archiveRequests.map((x) =>
-                                  x.ref === req.ref
-                                    ? { ...x, status: 'rejected', decisionNote: `${currentUser.displayName} tarafından reddedildi.` }
-                                    : x
-                                ),
-                              }));
-                              dbRejectArchiveRequest(req.ref, req.title, currentUser.displayName).catch((e: any) =>
-                                showToast(`Reddetme hatası: ${e?.message || e}`, 'error')
-                              );
-                              showToast('Talep reddedildi.', 'info');
-                            }}
-                            style={[styles.secondaryBtn, { borderColor: '#fecaca', backgroundColor: '#fef2f2', paddingVertical: 6 }]}
-                          >
-                            <Text style={[styles.secondaryBtnText, { color: '#991b1b' }]}>Reddet</Text>
-                          </Pressable>
-                        </View>
-                      </View>
-                    )}
-                    {req.status === 'pending' && req.requestType === 'addition' && (
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-                        <Pressable
-                          onPress={() => {
-                            const doc: ArchiveDoc = {
-                              id: generateId(),
-                              docNo: req.docNo,
-                              title: req.title,
-                              category: req.category || 'Genel',
-                              summary: req.summary,
-                              docDate: req.docDate || todayISO(),
-                              author: req.requesterName,
-                              createdAt: nowStamp(),
-                            };
-                            setState((prev) => ({
-                              ...prev,
-                              archiveDocs: [doc, ...prev.archiveDocs],
-                              archiveRequests: prev.archiveRequests.map((x) =>
-                                x.ref === req.ref
-                                  ? {
-                                      ...x,
-                                      status: 'approved',
-                                      decisionNote: `${currentUser.displayName} tarafından onaylandı ve Devlet Arşivine eklendi.`,
-                                    }
-                                  : x
-                              ),
-                            }));
-                            dbApproveArchiveAddition(req, doc, currentUser.displayName).catch((e: any) =>
-                              showToast(`Onay hatası: ${e?.message || e}`, 'error')
-                            );
-                            showToast('Talep onaylandı ve arşive eklendi.', 'success');
-                          }}
-                          style={[styles.primaryBtn, { backgroundColor: '#166534', paddingVertical: 6 }]}
-                        >
-                          <Text style={styles.primaryBtnText}>Onayla ve Arşive Ekle</Text>
-                        </Pressable>
-                        <Pressable
-                          onPress={() => {
-                            setState((prev) => ({
-                              ...prev,
-                              archiveRequests: prev.archiveRequests.map((x) =>
-                                x.ref === req.ref
-                                  ? { ...x, status: 'rejected', decisionNote: `${currentUser.displayName} tarafından reddedildi.` }
-                                  : x
-                              ),
-                            }));
-                            dbRejectArchiveRequest(req.ref, req.title, currentUser.displayName).catch((e: any) =>
-                              showToast(`Reddetme hatası: ${e?.message || e}`, 'error')
-                            );
-                            showToast('Talep reddedildi.', 'info');
-                          }}
-                          style={[styles.secondaryBtn, { borderColor: '#fecaca', backgroundColor: '#fef2f2', paddingVertical: 6 }]}
-                        >
-                          <Text style={[styles.secondaryBtnText, { color: '#991b1b' }]}>Reddet</Text>
-                        </Pressable>
-                      </View>
-                    )}
-                    <Pressable
-                      onPress={() => {
-                        setState((prev) => ({
-                          ...prev,
-                          archiveRequests: prev.archiveRequests.filter((x) => x.ref !== req.ref),
-                        }));
-                        dbDeleteArchiveRequest(req.ref, req.title, currentUser.displayName).catch((e: any) =>
-                          showToast(`Silme hatası: ${e?.message || e}`, 'error')
-                        );
-                        showToast('Arşiv talebi silindi.', 'info');
-                      }}
-                      style={[styles.secondaryBtn, { alignSelf: 'flex-start', borderColor: '#fecaca', backgroundColor: '#fef2f2', paddingVertical: 4, paddingHorizontal: 8 }]}
-                    >
-                      <Text style={[styles.secondaryBtnText, { color: '#991b1b', fontSize: 11 }]}>Talebi Sil</Text>
-                    </Pressable>
-                  </View>
-                ))
-                )}
-              </View>
-            )}
-
             {adminTab === 'chat' && (
               <View style={[styles.card, { gap: 12 }]}>
                 <View style={styles.rowBetween}>

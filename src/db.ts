@@ -4,8 +4,6 @@ import {
   AdminMessage,
   AppNotification,
   AppState,
-  ArchiveDoc,
-  ArchiveRequest,
   AuditEntry,
   Citizen,
   CitizenshipApp,
@@ -171,7 +169,7 @@ async function logAudit(actor: string, text: string): Promise<void> {
 
 export async function dbLoadAllData(): Promise<AppState> {
   const sb = client();
-  const [setRes, regRes, decRes, adRes, ctRes, czRes, rnRes, auRes, msgRes, archRes, archReqRes] = await Promise.all([
+  const [setRes, regRes, decRes, adRes, ctRes, czRes, rnRes, auRes, msgRes] = await Promise.all([
     sb.from('country_settings').select('*').eq('id', 1).maybeSingle(),
     sb.from('regions').select('id, name, center').order('name'),
     sb.from('decrees').select('id, title, summary, date, author').order('created_at', { ascending: false }),
@@ -181,8 +179,6 @@ export async function dbLoadAllData(): Promise<AppState> {
     sb.from('renewal_requests').select('*').order('created_at', { ascending: false }),
     sb.from('audit_log').select('id, actor, text, created_at').limit(50),
     sb.from('admin_messages').select('*').order('created_at', { ascending: true }).limit(200),
-    sb.from('archive_docs').select('*').order('created_at', { ascending: false }).limit(200),
-    sb.from('archive_requests').select('*').order('created_at', { ascending: false }).limit(200),
   ]);
 
   if (setRes.error) throw setRes.error;
@@ -194,8 +190,6 @@ export async function dbLoadAllData(): Promise<AppState> {
   if (rnRes.error) throw rnRes.error;
   if (auRes.error) throw auRes.error;
   if (msgRes.error && !isMissingTableError(msgRes.error)) throw msgRes.error;
-  if (archRes.error && !isMissingTableError(archRes.error)) throw archRes.error;
-  if (archReqRes.error && !isMissingTableError(archReqRes.error)) throw archReqRes.error;
 
   const auditList: AuditEntry[] = (auRes.data || []).map((l: any) => ({
     id: l.id,
@@ -203,38 +197,6 @@ export async function dbLoadAllData(): Promise<AppState> {
     text: l.text,
     time: l.created_at,
   }));
-
-  const archiveDocs: ArchiveDoc[] = archRes.error
-    ? []
-    : (archRes.data || []).map((r: any) => ({
-        id: r.id,
-        docNo: r.doc_no || '',
-        title: r.title,
-        category: r.category || 'Genel',
-        summary: r.summary || '',
-        docDate: r.doc_date || '',
-        author: r.author || '',
-        createdAt: r.created_at || '',
-      }));
-
-  const archiveRequests: ArchiveRequest[] = archReqRes.error
-    ? []
-    : (archReqRes.data || []).map((r: any) => ({
-        ref: r.ref,
-        requestType: r.request_type === 'addition' ? 'addition' : 'query',
-        requesterName: r.requester_name,
-        requesterContact: r.requester_contact || '',
-        docNo: r.doc_no || '',
-        title: r.title,
-        category: r.category || 'Genel',
-        queryText: r.query_text || '',
-        docDate: r.doc_date || '',
-        summary: r.summary || '',
-        status: r.status || 'pending',
-        decisionNote: r.decision_note || '',
-        resultPdfUrl: r.result_pdf_url || '',
-        createdAt: r.created_at || '',
-      }));
 
   return {
     settings: mapSettings(setRes.data),
@@ -246,8 +208,6 @@ export async function dbLoadAllData(): Promise<AppState> {
     renewalRequests: (rnRes.data || []).map(mapRenewal),
     auditLog: auditList.reverse(),
     adminMessages: msgRes.error ? [] : (msgRes.data || []).map(mapAdminMessage),
-    archiveDocs,
-    archiveRequests,
   };
 }
 
@@ -659,8 +619,6 @@ export async function dbResetAllData(): Promise<void> {
   await sb.from('audit_log').delete().neq('id', '');
   await sb.from('admin_messages').delete().neq('id', '');
   await sb.from('notifications').delete().neq('id', '');
-  await sb.from('archive_docs').delete().neq('id', '');
-  await sb.from('archive_requests').delete().neq('ref', '');
   await sb
     .from('country_settings')
     .update({
@@ -754,151 +712,3 @@ export async function dbLoadNotifications(targetKeys: string[]): Promise<AppNoti
   }));
 }
 
-export async function dbCreateArchiveDoc(doc: ArchiveDoc, actor: string): Promise<void> {
-  const { error } = await client().from('archive_docs').insert({
-    id: doc.id,
-    doc_no: doc.docNo,
-    title: doc.title,
-    category: doc.category || 'Genel',
-    summary: doc.summary,
-    doc_date: doc.docDate,
-    author: doc.author,
-    created_at: doc.createdAt,
-  });
-  if (error) throw error;
-  await logAudit(actor, `Devlet Arşivi belgesi eklendi: ${doc.title}`);
-}
-
-export async function dbDeleteArchiveDoc(id: string, title: string, actor: string): Promise<void> {
-  const { error } = await client().from('archive_docs').delete().eq('id', id);
-  if (error) throw error;
-  await logAudit(actor, `Devlet Arşivi belgesi silindi: ${title}`);
-}
-
-export async function dbSubmitArchiveRequest(req: ArchiveRequest): Promise<void> {
-  const { error } = await client().from('archive_requests').insert({
-    ref: req.ref,
-    request_type: req.requestType,
-    requester_name: req.requesterName,
-    requester_contact: req.requesterContact,
-    doc_no: req.docNo,
-    title: req.title,
-    category: req.category || 'Genel',
-    query_text: req.queryText,
-    doc_date: req.docDate,
-    summary: req.summary,
-    status: req.status,
-    decision_note: req.decisionNote,
-    result_pdf_url: req.resultPdfUrl,
-    created_at: req.createdAt,
-  });
-  if (error) throw error;
-  await logAudit(
-    req.requesterName,
-    req.requestType === 'query'
-      ? `Yeni Devlet Arşivi sorgu talebi alındı: ${req.ref}`
-      : `Yeni Devlet Arşivi ekleme talebi alındı: ${req.ref}`
-  );
-}
-
-export async function dbCompleteArchiveQuery(
-  ref: string,
-  title: string,
-  pdfUrl: string,
-  actor: string
-): Promise<void> {
-  const note = `${actor} tarafından tamamlandı. Sonuç PDF yüklendi.`;
-  const { error } = await client()
-    .from('archive_requests')
-    .update({
-      status: 'approved',
-      result_pdf_url: pdfUrl.trim(),
-      decision_note: note,
-    })
-    .eq('ref', ref);
-  if (error) throw error;
-  await logAudit(actor, `${ref} (${title}) arşiv sorgusu tamamlandı ve PDF yüklendi.`);
-  await dbCreateNotification(
-    ref,
-    'Arşiv Sorgu Sonucu Hazır',
-    `${ref} takip kodlu arşiv sorgunuz tamamlandı. Sonuç PDF'ini Başvuru Sorgulama ekranından açabilirsiniz.`
-  );
-}
-
-export async function dbApproveArchiveAddition(
-  req: ArchiveRequest,
-  doc: ArchiveDoc,
-  actor: string
-): Promise<void> {
-  const sb = client();
-  const { error: docErr } = await sb.from('archive_docs').insert({
-    id: doc.id,
-    doc_no: doc.docNo,
-    title: doc.title,
-    category: doc.category || 'Genel',
-    summary: doc.summary,
-    doc_date: doc.docDate,
-    author: doc.author,
-    created_at: doc.createdAt,
-  });
-  if (docErr) throw docErr;
-
-  const note = `${actor} tarafından onaylandı ve Devlet Arşivine eklendi.`;
-  const { error: reqErr } = await sb
-    .from('archive_requests')
-    .update({ status: 'approved', decision_note: note })
-    .eq('ref', req.ref);
-  if (reqErr) throw reqErr;
-
-  await logAudit(actor, `${req.ref} (${req.title}) arşiv ekleme talebi onaylandı.`);
-  await dbCreateNotification(
-    req.ref,
-    'Arşiv Ekleme Talebi Onaylandı',
-    `${req.ref} takip kodlu ekleme talebiniz onaylandı ve Devlet Arşivine kaydedildi.`
-  );
-}
-
-export async function dbRejectArchiveRequest(
-  ref: string,
-  title: string,
-  actor: string
-): Promise<void> {
-  const { error } = await client()
-    .from('archive_requests')
-    .update({ status: 'rejected', decision_note: `${actor} tarafından reddedildi.` })
-    .eq('ref', ref);
-  if (error) throw error;
-  await logAudit(actor, `${ref} (${title}) arşiv talebi reddedildi.`);
-  await dbCreateNotification(
-    ref,
-    'Arşiv Talebi Reddedildi',
-    `${ref} takip kodlu Devlet Arşivi talebiniz ${actor} tarafından reddedildi.`
-  );
-}
-
-export async function dbDeleteArchiveRequest(
-  ref: string,
-  title: string,
-  actor: string
-): Promise<void> {
-  const { error } = await client().from('archive_requests').delete().eq('ref', ref);
-  if (error) throw error;
-  await logAudit(actor, `${ref} (${title}) arşiv talebi silindi.`);
-}
-
-export async function dbUploadArchivePdf(
-  ref: string,
-  fileName: string,
-  body: ArrayBuffer | Blob | Uint8Array
-): Promise<string> {
-  const sb = client();
-  const safeName = fileName.replace(/[^A-Za-z0-9._-]/g, '_') || 'sonuc.pdf';
-  const path = `${ref}-${Date.now()}-${safeName}`;
-  const { error } = await sb.storage.from('archive-pdfs').upload(path, body, {
-    contentType: 'application/pdf',
-    upsert: true,
-  });
-  if (error) throw error;
-  const { data } = sb.storage.from('archive-pdfs').getPublicUrl(path);
-  return data.publicUrl;
-}

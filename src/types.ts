@@ -1,5 +1,5 @@
-export type AppView = 'home' | 'citizenship' | 'renewal' | 'track' | 'archive' | 'admin';
-export type AdminTab = 'overview' | 'citizenship' | 'renewals' | 'registry' | 'archive' | 'chat' | 'settings';
+export type AppView = 'home' | 'citizenship' | 'renewal' | 'track' | 'admin';
+export type AdminTab = 'overview' | 'citizenship' | 'renewals' | 'registry' | 'chat' | 'settings';
 export type RequestStatus = 'pending' | 'approved' | 'rejected';
 
 export interface CountrySettings {
@@ -111,34 +111,6 @@ export interface AppNotification {
   createdAt: string;
 }
 
-export interface ArchiveDoc {
-  id: string;
-  docNo: string;
-  title: string;
-  category: string;
-  summary: string;
-  docDate: string;
-  author: string;
-  createdAt: string;
-}
-
-export interface ArchiveRequest {
-  ref: string;
-  requestType: 'query' | 'addition';
-  requesterName: string;
-  requesterContact: string;
-  docNo: string;
-  title: string;
-  category: string;
-  queryText: string;
-  docDate: string;
-  summary: string;
-  status: RequestStatus;
-  decisionNote: string;
-  resultPdfUrl: string;
-  createdAt: string;
-}
-
 export interface AppState {
   settings: CountrySettings;
   regions: Region[];
@@ -149,6 +121,4 @@ export interface AppState {
   decrees: Decree[];
   auditLog: AuditEntry[];
   adminMessages: AdminMessage[];
-  archiveDocs: ArchiveDoc[];
-  archiveRequests: ArchiveRequest[];
 }

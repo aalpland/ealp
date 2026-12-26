@@ -22,7 +22,5 @@ export function createEmptyState(): AppState {
     decrees: [],
     auditLog: [],
     adminMessages: [],
-    archiveDocs: [],
-    archiveRequests: [],
   };
 }
