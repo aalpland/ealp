@@ -859,7 +859,7 @@ export default function App() {
                   ...a,
                   status: 'approved',
                   assignedAckn: ackn,
-                  decisionNote: `${currentUser.displayName} tarafından onaylandı. Kimlik No: ${ackn} • Tek Seferlik Şifre: ${otp}`,
+                  decisionNote: 'Onaylandı Kimlik basılıyor Alpland-Xonia-Superior bölgesinden kimliğinizi teslim alabilirsiniz',
                 }
               : a
           ),
@@ -1388,11 +1388,9 @@ export default function App() {
           {[
             { id: 'home', label: 'Ana Sayfa', icon: 'home-outline' },
             { id: 'citizenship', label: 'Vatandaşlık Kaydı', icon: 'person-add-outline' },
+            { id: 'track', label: 'Başvuru Sorgulama', icon: 'search-outline' },
             ...(currentUser || currentCitizen
-              ? [
-                  { id: 'renewal', label: 'Kimlik Yenileme', icon: 'card-outline' },
-                  { id: 'track', label: 'Başvuru Sorgulama', icon: 'search-outline' },
-                ]
+              ? [{ id: 'renewal', label: 'Kimlik Yenileme', icon: 'card-outline' }]
               : []),
             { id: 'admin', label: 'e-Alp Girişi', icon: 'log-in-outline' },
           ].map((item) => {
@@ -1500,28 +1498,26 @@ export default function App() {
               </Pressable>
 
               {(currentUser || currentCitizen) && (
-                <>
-                  <Pressable onPress={() => setView('renewal')} style={styles.serviceCard}>
-                    <View style={[styles.serviceIcon, { backgroundColor: '#fef2f2' }]}>
-                      <Ionicons name="card" size={22} color="#b91c1c" />
-                    </View>
-                    <Text style={styles.serviceTitle}>Kimlik Yenileme İsteği</Text>
-                    <Text style={styles.serviceDesc}>
-                      Kimlik yenileme talebinizi oluşturun ve durumunu takip edin.
-                    </Text>
-                  </Pressable>
-
-                  <Pressable onPress={() => setView('track')} style={styles.serviceCard}>
-                    <View style={[styles.serviceIcon, { backgroundColor: '#f0fdf4' }]}>
-                      <Ionicons name="search" size={22} color="#166534" />
-                    </View>
-                    <Text style={styles.serviceTitle}>Başvuru Sorgulama</Text>
-                    <Text style={styles.serviceDesc}>
-                      Takip kodunuz veya kimlik numaranızla durumunuzu öğrenin.
-                    </Text>
-                  </Pressable>
-                </>
+                <Pressable onPress={() => setView('renewal')} style={styles.serviceCard}>
+                  <View style={[styles.serviceIcon, { backgroundColor: '#fef2f2' }]}>
+                    <Ionicons name="card" size={22} color="#b91c1c" />
+                  </View>
+                  <Text style={styles.serviceTitle}>Kimlik Yenileme İsteği</Text>
+                  <Text style={styles.serviceDesc}>
+                    Kimlik yenileme talebinizi oluşturun ve durumunu takip edin.
+                  </Text>
+                </Pressable>
               )}
+
+              <Pressable onPress={() => setView('track')} style={styles.serviceCard}>
+                <View style={[styles.serviceIcon, { backgroundColor: '#f0fdf4' }]}>
+                  <Ionicons name="search" size={22} color="#166534" />
+                </View>
+                <Text style={styles.serviceTitle}>Başvuru Sorgulama</Text>
+                <Text style={styles.serviceDesc}>
+                  Takip kodunuz veya kimlik numaranızla başvuru hareketlerinizi görün.
+                </Text>
+              </Pressable>
 
               <Pressable
                 onPress={() => setView('admin')}
@@ -1915,10 +1911,16 @@ export default function App() {
                 <Text style={styles.bodyText}>
                   <Text style={styles.bold}>{trackResult.cz.fullName}</Text> • {trackResult.cz.region}
                 </Text>
-                {!!trackResult.cz.decisionNote && (
-                  <Text style={styles.noteBox}>{trackResult.cz.decisionNote}</Text>
+                {trackResult.cz.status === 'approved' ? (
+                  <Text style={styles.noteBox}>
+                    Onaylandı Kimlik basılıyor Alpland-Xonia-Superior bölgesinden kimliğinizi teslim alabilirsiniz
+                  </Text>
+                ) : (
+                  !!trackResult.cz.decisionNote && (
+                    <Text style={styles.noteBox}>{trackResult.cz.decisionNote}</Text>
+                  )
                 )}
-                {trackResult.ct && (
+                {(currentUser || currentCitizen) && trackResult.ct && (
                   <View style={styles.listItemCol}>
                     <Text style={styles.listItemTitle}>Kayıtlı Kimlik Bilgileri</Text>
                     <Text style={styles.bodyTextSmall}>Kimlik No: {trackResult.ct.ackn}</Text>

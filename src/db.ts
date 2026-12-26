@@ -421,7 +421,7 @@ export async function dbApproveCitizenship(
     .update({
       status: 'approved',
       assigned_ackn: ackn,
-      decision_note: `${actor} tarafından onaylandı. Kimlik No: ${ackn} • Tek Seferlik Şifre: ${otp}`,
+      decision_note: 'Onaylandı Kimlik basılıyor Alpland-Xonia-Superior bölgesinden kimliğinizi teslim alabilirsiniz',
     })
     .eq('ref', app.ref);
   if (appErr) throw appErr;
