@@ -39,6 +39,7 @@ import {
   dbSubmitRenewal,
   dbTestConnection,
   dbUpdateAdminPassword,
+  dbUpdateCitizenshipStage,
   dbDeleteAdminMessage,
   dbLoadAdminMessages,
   dbSendAdminMessage,
@@ -68,6 +69,22 @@ import appConfig from './app.json';
 
 const APP_VERSION = appConfig.expo.version || '1.0.0';
 const UPDATE_URL = 'https://alpland-ealp.vercel.app';
+
+const CITIZENSHIP_STEPS = [
+  'Beklemede',
+  'Onaylandı',
+  'Kimlik basılıyor',
+  'Basım tamamlandı. İş günleri içerisinde Alpland-Xonia-Superior bölgesindeki binalardan teslim alabilirsiniz.',
+];
+
+function getCitizenshipStageIndex(status: RequestStatus, note?: string): number {
+  if (status === 'pending') return 0;
+  if (status === 'rejected') return -1;
+  const text = (note || '').toLowerCase();
+  if (text.includes('basım tamamlandı') || text.includes('basim tamamlandi')) return 3;
+  if (text.includes('kimlik basılıyor') || text.includes('kimlik basiliyor')) return 2;
+  return 1;
+}
 
 function isVersionOlder(current: string, latest: string): boolean {
   const curParts = current.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
@@ -859,7 +876,7 @@ export default function App() {
                   ...a,
                   status: 'approved',
                   assignedAckn: ackn,
-                  decisionNote: 'Onaylandı Kimlik basılıyor Alpland-Xonia-Superior bölgesinden kimliğinizi teslim alabilirsiniz',
+                  decisionNote: 'Onaylandı',
                 }
               : a
           ),
@@ -904,6 +921,27 @@ export default function App() {
       decision === 'approved' ? `${ref} onaylandı.` : `${ref} reddedildi.`,
       decision === 'approved' ? 'success' : 'info'
     );
+  }
+
+  function handleUpdateCitizenshipStage(ref: string, fullName: string, stageIndex: number) {
+    if (!currentUser) return;
+    const stageNote = CITIZENSHIP_STEPS[stageIndex];
+    if (!stageNote) return;
+    setState((prev) => ({
+      ...prev,
+      citizenshipApps: prev.citizenshipApps.map((a) =>
+        a.ref === ref ? { ...a, decisionNote: stageNote } : a
+      ),
+      auditLog: appendAudit(
+        prev,
+        currentUser.displayName,
+        `${ref} (${fullName}) başvuru hareketi güncellendi: ${stageNote}`
+      ),
+    }));
+    dbUpdateCitizenshipStage(ref, fullName, stageNote, currentUser.displayName).catch((e: any) =>
+      showToast(`Supabase güncelleme hatası: ${e?.message || e}`, 'error')
+    );
+    showToast('Başvuru hareketi güncellendi.', 'success');
   }
 
   // Renewal Decision
@@ -1911,15 +1949,64 @@ export default function App() {
                 <Text style={styles.bodyText}>
                   <Text style={styles.bold}>{trackResult.cz.fullName}</Text> • {trackResult.cz.region}
                 </Text>
-                {trackResult.cz.status === 'approved' ? (
+                {trackResult.cz.status === 'rejected' ? (
                   <Text style={styles.noteBox}>
-                    Onaylandı Kimlik basılıyor Alpland-Xonia-Superior bölgesinden kimliğinizi teslim alabilirsiniz
+                    {trackResult.cz.decisionNote || 'Başvuru reddedildi.'}
                   </Text>
-                ) : (
-                  !!trackResult.cz.decisionNote && (
-                    <Text style={styles.noteBox}>{trackResult.cz.decisionNote}</Text>
-                  )
-                )}
+                ) : (() => {
+                  const stageIdx = getCitizenshipStageIndex(
+                    trackResult.cz.status,
+                    trackResult.cz.decisionNote
+                  );
+                  return (
+                    <View style={{ gap: 8, marginTop: 4 }}>
+                      <Text style={styles.listItemTitle}>Başvuru Hareketleri</Text>
+                      {CITIZENSHIP_STEPS.map((stepLabel, idx) => {
+                        const done = idx <= stageIdx;
+                        const active = idx === stageIdx;
+                        return (
+                          <View
+                            key={stepLabel}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'flex-start',
+                              gap: 10,
+                            }}
+                          >
+                            <View style={{ alignItems: 'center', width: 22 }}>
+                              <Ionicons
+                                name={done ? 'checkmark-circle' : 'ellipse-outline'}
+                                size={20}
+                                color={done ? '#166534' : '#cbd5e1'}
+                              />
+                              {idx < CITIZENSHIP_STEPS.length - 1 && (
+                                <View
+                                  style={{
+                                    width: 2,
+                                    height: 18,
+                                    marginTop: 2,
+                                    backgroundColor: idx < stageIdx ? '#166534' : '#e2e8f0',
+                                  }}
+                                />
+                              )}
+                            </View>
+                            <Text
+                              style={{
+                                flex: 1,
+                                fontSize: 13,
+                                lineHeight: 19,
+                                color: active ? '#0f172a' : done ? '#166534' : '#94a3b8',
+                                fontWeight: active ? '700' : done ? '600' : '400',
+                              }}
+                            >
+                              {stepLabel}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  );
+                })()}
                 {(currentUser || currentCitizen) && trackResult.ct && (
                   <View style={styles.listItemCol}>
                     <Text style={styles.listItemTitle}>Kayıtlı Kimlik Bilgileri</Text>
@@ -2363,6 +2450,38 @@ export default function App() {
                             </View>
                           </View>
                         )}
+                        {a.status === 'approved' && (() => {
+                          const stageIdx = getCitizenshipStageIndex(a.status, a.decisionNote);
+                          return (
+                            <View style={{ gap: 6, marginTop: 8 }}>
+                              <Text style={styles.listItemSub}>
+                                Mevcut hareket: {CITIZENSHIP_STEPS[stageIdx]}
+                              </Text>
+                              <View style={styles.chipWrap}>
+                                {[1, 2, 3].map((idx) => {
+                                  const label =
+                                    idx === 1
+                                      ? 'Onaylandı'
+                                      : idx === 2
+                                      ? 'Kimlik basılıyor'
+                                      : 'Basım tamamlandı';
+                                  const active = stageIdx === idx;
+                                  return (
+                                    <Pressable
+                                      key={idx}
+                                      onPress={() => handleUpdateCitizenshipStage(a.ref, a.fullName, idx)}
+                                      style={[styles.chip, active && styles.chipActive]}
+                                    >
+                                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                                        {label}
+                                      </Text>
+                                    </Pressable>
+                                  );
+                                })}
+                              </View>
+                            </View>
+                          );
+                        })()}
                       </View>
                     ))
                 )}

@@ -421,12 +421,26 @@ export async function dbApproveCitizenship(
     .update({
       status: 'approved',
       assigned_ackn: ackn,
-      decision_note: 'Onaylandı Kimlik basılıyor Alpland-Xonia-Superior bölgesinden kimliğinizi teslim alabilirsiniz',
+      decision_note: 'Onaylandı',
     })
     .eq('ref', app.ref);
   if (appErr) throw appErr;
 
   await logAudit(actor, `${app.ref} (${app.fullName}) onaylandı. Atanan kimlik no: ${ackn}`);
+}
+
+export async function dbUpdateCitizenshipStage(
+  ref: string,
+  fullName: string,
+  stageNote: string,
+  actor: string
+): Promise<void> {
+  const { error } = await client()
+    .from('citizenship_apps')
+    .update({ decision_note: stageNote })
+    .eq('ref', ref);
+  if (error) throw error;
+  await logAudit(actor, `${ref} (${fullName}) başvuru hareketi güncellendi: ${stageNote}`);
 }
 
 export async function dbRejectCitizenship(ref: string, fullName: string, actor: string): Promise<void> {
