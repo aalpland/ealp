@@ -122,6 +122,23 @@ export interface ArchiveDoc {
   createdAt: string;
 }
 
+export interface ArchiveRequest {
+  ref: string;
+  requestType: 'query' | 'addition';
+  requesterName: string;
+  requesterContact: string;
+  docNo: string;
+  title: string;
+  category: string;
+  queryText: string;
+  docDate: string;
+  summary: string;
+  status: RequestStatus;
+  decisionNote: string;
+  resultPdfUrl: string;
+  createdAt: string;
+}
+
 export interface AppState {
   settings: CountrySettings;
   regions: Region[];
@@ -133,4 +150,5 @@ export interface AppState {
   auditLog: AuditEntry[];
   adminMessages: AdminMessage[];
   archiveDocs: ArchiveDoc[];
+  archiveRequests: ArchiveRequest[];
 }

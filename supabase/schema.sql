@@ -178,3 +178,27 @@ ALTER TABLE public.archive_docs ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "archive_docs_all" ON public.archive_docs;
 CREATE POLICY "archive_docs_all" ON public.archive_docs FOR ALL TO anon, authenticated USING (TRUE) WITH CHECK (TRUE);
+
+CREATE TABLE IF NOT EXISTS public.archive_requests (
+  ref TEXT PRIMARY KEY,
+  request_type TEXT NOT NULL CHECK (request_type IN ('query', 'addition')),
+  requester_name TEXT NOT NULL,
+  requester_contact TEXT NOT NULL DEFAULT '',
+  doc_no TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'Genel',
+  query_text TEXT NOT NULL DEFAULT '',
+  doc_date TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  decision_note TEXT NOT NULL DEFAULT '',
+  result_pdf_url TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.archive_requests TO anon, authenticated;
+
+ALTER TABLE public.archive_requests ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "archive_requests_all" ON public.archive_requests;
+CREATE POLICY "archive_requests_all" ON public.archive_requests FOR ALL TO anon, authenticated USING (TRUE) WITH CHECK (TRUE);
