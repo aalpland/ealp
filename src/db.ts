@@ -4,6 +4,7 @@ import {
   AdminMessage,
   AppNotification,
   AppState,
+  ArchiveDoc,
   AuditEntry,
   Citizen,
   CitizenshipApp,
@@ -160,7 +161,7 @@ async function logAudit(actor: string, text: string): Promise<void> {
 
 export async function dbLoadAllData(): Promise<AppState> {
   const sb = client();
-  const [setRes, regRes, decRes, adRes, ctRes, czRes, rnRes, auRes, msgRes] = await Promise.all([
+  const [setRes, regRes, decRes, adRes, ctRes, czRes, rnRes, auRes, msgRes, archRes] = await Promise.all([
     sb.from('country_settings').select('*').eq('id', 1).maybeSingle(),
     sb.from('regions').select('id, name, center').order('name'),
     sb.from('decrees').select('id, title, summary, date, author').order('created_at', { ascending: false }),
@@ -170,6 +171,7 @@ export async function dbLoadAllData(): Promise<AppState> {
     sb.from('renewal_requests').select('*').order('created_at', { ascending: false }),
     sb.from('audit_log').select('id, actor, text, created_at').limit(50),
     sb.from('admin_messages').select('*').order('created_at', { ascending: true }).limit(200),
+    sb.from('archive_docs').select('*').order('created_at', { ascending: false }).limit(200),
   ]);
 
   if (setRes.error) throw setRes.error;
@@ -181,6 +183,7 @@ export async function dbLoadAllData(): Promise<AppState> {
   if (rnRes.error) throw rnRes.error;
   if (auRes.error) throw auRes.error;
   if (msgRes.error && msgRes.error.code !== '42P01') throw msgRes.error;
+  if (archRes.error && archRes.error.code !== '42P01') throw archRes.error;
 
   const auditList: AuditEntry[] = (auRes.data || []).map((l: any) => ({
     id: l.id,
@@ -188,6 +191,19 @@ export async function dbLoadAllData(): Promise<AppState> {
     text: l.text,
     time: l.created_at,
   }));
+
+  const archiveDocs: ArchiveDoc[] = archRes.error
+    ? []
+    : (archRes.data || []).map((r: any) => ({
+        id: r.id,
+        docNo: r.doc_no || '',
+        title: r.title,
+        category: r.category || 'Genel',
+        summary: r.summary || '',
+        docDate: r.doc_date || '',
+        author: r.author || '',
+        createdAt: r.created_at || '',
+      }));
 
   return {
     settings: mapSettings(setRes.data),
@@ -199,6 +215,7 @@ export async function dbLoadAllData(): Promise<AppState> {
     renewalRequests: (rnRes.data || []).map(mapRenewal),
     auditLog: auditList.reverse(),
     adminMessages: msgRes.error ? [] : (msgRes.data || []).map(mapAdminMessage),
+    archiveDocs,
   };
 }
 
@@ -610,6 +627,7 @@ export async function dbResetAllData(): Promise<void> {
   await sb.from('audit_log').delete().neq('id', '');
   await sb.from('admin_messages').delete().neq('id', '');
   await sb.from('notifications').delete().neq('id', '');
+  await sb.from('archive_docs').delete().neq('id', '');
   await sb
     .from('country_settings')
     .update({
@@ -701,4 +719,25 @@ export async function dbLoadNotifications(targetKeys: string[]): Promise<AppNoti
     message: row.message,
     createdAt: row.created_at,
   }));
+}
+
+export async function dbCreateArchiveDoc(doc: ArchiveDoc, actor: string): Promise<void> {
+  const { error } = await client().from('archive_docs').insert({
+    id: doc.id,
+    doc_no: doc.docNo,
+    title: doc.title,
+    category: doc.category || 'Genel',
+    summary: doc.summary,
+    doc_date: doc.docDate,
+    author: doc.author,
+    created_at: doc.createdAt,
+  });
+  if (error) throw error;
+  await logAudit(actor, `Devlet Arşivi belgesi eklendi: ${doc.title}`);
+}
+
+export async function dbDeleteArchiveDoc(id: string, title: string, actor: string): Promise<void> {
+  const { error } = await client().from('archive_docs').delete().eq('id', id);
+  if (error) throw error;
+  await logAudit(actor, `Devlet Arşivi belgesi silindi: ${title}`);
 }

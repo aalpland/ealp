@@ -160,3 +160,21 @@ ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "notifications_all" ON public.notifications;
 CREATE POLICY "notifications_all" ON public.notifications FOR ALL TO anon, authenticated USING (TRUE) WITH CHECK (TRUE);
+
+CREATE TABLE IF NOT EXISTS public.archive_docs (
+  id TEXT PRIMARY KEY,
+  doc_no TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'Genel',
+  summary TEXT NOT NULL DEFAULT '',
+  doc_date TEXT NOT NULL DEFAULT '',
+  author TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.archive_docs TO anon, authenticated;
+
+ALTER TABLE public.archive_docs ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "archive_docs_all" ON public.archive_docs;
+CREATE POLICY "archive_docs_all" ON public.archive_docs FOR ALL TO anon, authenticated USING (TRUE) WITH CHECK (TRUE);

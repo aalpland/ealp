@@ -47,6 +47,8 @@ import {
   dbLoadNotifications,
   dbSendAdminMessage,
   dbUpdateRegion,
+  dbCreateArchiveDoc,
+  dbDeleteArchiveDoc,
 } from './src/db';
 import { ensurePhoneNotificationPermission, sendLocalPhoneNotification } from './src/notify';
 import {
@@ -56,6 +58,7 @@ import {
   AppNotification,
   AppState,
   AppView,
+  ArchiveDoc,
   Citizen,
   CitizenshipApp,
   RenewalRequest,
@@ -163,6 +166,14 @@ export default function App() {
 
   // Track Lookup
   const [trackInput, setTrackInput] = useState('');
+  const [portalSearch, setPortalSearch] = useState('');
+  const [archiveSearch, setArchiveSearch] = useState('');
+  const [archiveCategory, setArchiveCategory] = useState('Tümü');
+  const [archDocNo, setArchDocNo] = useState('');
+  const [archTitle, setArchTitle] = useState('');
+  const [archCategory, setArchCategory] = useState('');
+  const [archDate, setArchDate] = useState('');
+  const [archSummary, setArchSummary] = useState('');
   const [trackResult, setTrackResult] = useState<{
     kind: 'citizenship' | 'renewal' | 'citizen' | 'none';
     cz?: CitizenshipApp;
@@ -1613,6 +1624,7 @@ export default function App() {
             { id: 'home', label: 'Ana Sayfa', icon: 'home-outline' },
             { id: 'citizenship', label: 'Vatandaşlık Kaydı', icon: 'person-add-outline' },
             { id: 'track', label: 'Başvuru Sorgulama', icon: 'search-outline' },
+            { id: 'archive', label: 'Devlet Arşivi', icon: 'library-outline' },
             ...(currentUser || currentCitizen
               ? [{ id: 'renewal', label: 'Kimlik Yenileme', icon: 'card-outline' }]
               : []),
@@ -1695,6 +1707,116 @@ export default function App() {
                   <Text style={styles.statLabel}>Başkent</Text>
                 </View>
               </View>
+            </View>
+
+            {/* Portal Search */}
+            <View style={[styles.card, { gap: 10 }]}>
+              <View style={styles.cardTitleRow}>
+                <Ionicons name="search-outline" size={18} color="#0c2340" />
+                <Text style={styles.cardTitle}>Portalda Ara</Text>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  value={portalSearch}
+                  onChangeText={setPortalSearch}
+                  placeholder="Kurum, hizmet, belge, kararname veya takip kodu ara..."
+                  placeholderTextColor="#94a3b8"
+                />
+                {portalSearch.trim().length > 0 && (
+                  <Pressable
+                    onPress={() => setPortalSearch('')}
+                    style={[styles.secondaryBtn, { paddingHorizontal: 10 }]}
+                  >
+                    <Ionicons name="close" size={16} color="#0c2340" />
+                  </Pressable>
+                )}
+              </View>
+              {(() => {
+                const q = portalSearch.trim().toLowerCase();
+                if (!q) return null;
+                const services = [
+                  { id: 'citizenship' as AppView, label: 'Vatandaşlık Kaydı', desc: 'Yeni vatandaşlık başvurusu oluştur' },
+                  { id: 'track' as AppView, label: 'Başvuru Sorgulama', desc: 'Takip koduyla başvuru durumunu gör' },
+                  { id: 'archive' as AppView, label: 'Devlet Arşivi', desc: 'Resmi belgeler ve tarihi kayıtlar kurumu' },
+                  ...(currentUser || currentCitizen
+                    ? [{ id: 'renewal' as AppView, label: 'Kimlik Yenileme', desc: 'Yeni seri no ile kimlik yenileme talebi' }]
+                    : []),
+                  { id: 'admin' as AppView, label: 'e-Alp Girişi', desc: 'Vatandaş ve yetkili hesap girişi' },
+                ].filter((s) => s.label.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q));
+                const archiveHits = state.archiveDocs.filter(
+                  (d) =>
+                    d.title.toLowerCase().includes(q) ||
+                    d.docNo.toLowerCase().includes(q) ||
+                    d.category.toLowerCase().includes(q) ||
+                    d.summary.toLowerCase().includes(q)
+                );
+                const decreeHits = state.decrees.filter(
+                  (d) => d.title.toLowerCase().includes(q) || d.summary.toLowerCase().includes(q)
+                );
+                const regionHits = state.regions.filter(
+                  (r) => r.name.toLowerCase().includes(q) || r.center.toLowerCase().includes(q)
+                );
+                const total = services.length + archiveHits.length + decreeHits.length + regionHits.length;
+                return (
+                  <View style={{ gap: 8 }}>
+                    {services.map((s) => (
+                      <Pressable
+                        key={s.id}
+                        onPress={() => setView(s.id)}
+                        style={[styles.listItemCol, { gap: 2 }]}
+                      >
+                        <Text style={[styles.listItemTitle, { fontSize: 13 }]}>{s.label}</Text>
+                        <Text style={styles.bodyTextSmall}>{s.desc}</Text>
+                      </Pressable>
+                    ))}
+                    {archiveHits.map((d) => (
+                      <Pressable
+                        key={d.id}
+                        onPress={() => {
+                          setArchiveSearch(portalSearch.trim());
+                          setView('archive');
+                        }}
+                        style={[styles.listItemCol, { gap: 2 }]}
+                      >
+                        <Text style={[styles.listItemTitle, { fontSize: 13 }]}>
+                          Devlet Arşivi: {d.title} {d.docNo ? `(${d.docNo})` : ''}
+                        </Text>
+                        <Text style={styles.bodyTextSmall}>{d.category} • {d.summary || 'İçerik özeti yok'}</Text>
+                      </Pressable>
+                    ))}
+                    {decreeHits.map((d) => (
+                      <View key={d.id} style={[styles.listItemCol, { gap: 2 }]}>
+                        <Text style={[styles.listItemTitle, { fontSize: 13 }]}>Kararname: {d.title}</Text>
+                        <Text style={styles.bodyTextSmall}>{d.summary}</Text>
+                      </View>
+                    ))}
+                    {regionHits.map((r) => (
+                      <View key={r.id} style={[styles.listItemCol, { gap: 2 }]}>
+                        <Text style={[styles.listItemTitle, { fontSize: 13 }]}>Bölge / Eyalet: {r.name}</Text>
+                        <Text style={styles.bodyTextSmall}>Merkez: {r.center || '—'}</Text>
+                      </View>
+                    ))}
+                    <Pressable
+                      onPress={() => {
+                        setTrackInput(portalSearch.trim());
+                        setView('track');
+                      }}
+                      style={[styles.secondaryBtn, { alignSelf: 'flex-start' }]}
+                    >
+                      <Ionicons name="search" size={14} color="#0c2340" />
+                      <Text style={styles.secondaryBtnText}>
+                        "{portalSearch.trim()}" kodunu Başvuru Sorgulamada ara
+                      </Text>
+                    </Pressable>
+                    {total === 0 && (
+                      <Text style={styles.bodyTextSmall}>
+                        Hizmet, arşiv, kararname veya bölgelerde eşleşme bulunamadı.
+                      </Text>
+                    )}
+                  </View>
+                );
+              })()}
             </View>
 
             {/* Announcement */}
@@ -2241,6 +2363,224 @@ export default function App() {
                 ))}
               </View>
             )}
+          </View>
+        )}
+
+        {/* ==================== DEVLET ARŞİVİ ==================== */}
+        {view === 'archive' && (
+          <View style={{ gap: 16 }}>
+            <View style={styles.card}>
+              <View style={styles.cardTitleRow}>
+                <Ionicons name="library-outline" size={22} color="#0c2340" />
+                <Text style={styles.pageHeading}>Devlet Arşivi</Text>
+              </View>
+              <Text style={styles.pageSub}>
+                Alp Özgür Cumhuriyeti resmi belge, karar ve tarihi kayıt arşivi.
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  value={archiveSearch}
+                  onChangeText={setArchiveSearch}
+                  placeholder="Belge adı, belge no, kategori veya özet ara..."
+                  placeholderTextColor="#94a3b8"
+                />
+                {archiveSearch.trim().length > 0 && (
+                  <Pressable
+                    onPress={() => setArchiveSearch('')}
+                    style={[styles.secondaryBtn, { paddingHorizontal: 10 }]}
+                  >
+                    <Ionicons name="close" size={16} color="#0c2340" />
+                  </Pressable>
+                )}
+              </View>
+              {(() => {
+                const cats = [
+                  'Tümü',
+                  ...Array.from(new Set(state.archiveDocs.map((d) => d.category || 'Genel'))),
+                ];
+                if (cats.length <= 1) return null;
+                return (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginTop: 10 }}>
+                    {cats.map((cat) => {
+                      const active = archiveCategory === cat;
+                      return (
+                        <Pressable
+                          key={cat}
+                          onPress={() => setArchiveCategory(cat)}
+                          style={[
+                            styles.secondaryBtn,
+                            { paddingVertical: 5, paddingHorizontal: 10 },
+                            active && { backgroundColor: '#0c2340', borderColor: '#0c2340' },
+                          ]}
+                        >
+                          <Text style={[styles.secondaryBtnText, { fontSize: 12 }, active && { color: '#fff' }]}>
+                            {cat}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                );
+              })()}
+            </View>
+
+            {currentUser && (
+              <View style={[styles.card, { gap: 10 }]}>
+                <Text style={styles.cardTitle}>Arşiv Belgesi Ekle</Text>
+                <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                  <View style={styles.fieldCol}>
+                    <Text style={styles.label}>Belge No</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={archDocNo}
+                      onChangeText={setArchDocNo}
+                      placeholder="Örn: DA-2026-01"
+                      placeholderTextColor="#94a3b8"
+                    />
+                  </View>
+                  <View style={styles.fieldCol}>
+                    <Text style={styles.label}>Kategori</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={archCategory}
+                      onChangeText={setArchCategory}
+                      placeholder="Genel, Kanun, Antlaşma..."
+                      placeholderTextColor="#94a3b8"
+                    />
+                  </View>
+                </View>
+                <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                  <View style={styles.fieldCol}>
+                    <Text style={styles.label}>Belge Başlığı *</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={archTitle}
+                      onChangeText={setArchTitle}
+                      placeholder="Belge başlığı"
+                      placeholderTextColor="#94a3b8"
+                    />
+                  </View>
+                  <View style={styles.fieldCol}>
+                    <Text style={styles.label}>Belge Tarihi (YYYY-AA-GG)</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={archDate}
+                      onChangeText={setArchDate}
+                      placeholder={todayISO()}
+                      placeholderTextColor="#94a3b8"
+                    />
+                  </View>
+                </View>
+                <View>
+                  <Text style={styles.label}>Özet / İçerik</Text>
+                  <TextInput
+                    style={[styles.input, { minHeight: 72, textAlignVertical: 'top' }]}
+                    multiline
+                    value={archSummary}
+                    onChangeText={setArchSummary}
+                    placeholder="Belge özeti veya arşiv açıklaması..."
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+                <Pressable
+                  onPress={() => {
+                    const title = archTitle.trim();
+                    if (!title) {
+                      showToast('Lütfen belge başlığını girin.', 'error');
+                      return;
+                    }
+                    const doc: ArchiveDoc = {
+                      id: generateId(),
+                      docNo: archDocNo.trim(),
+                      title,
+                      category: archCategory.trim() || 'Genel',
+                      summary: archSummary.trim(),
+                      docDate: archDate.trim() || todayISO(),
+                      author: currentUser.displayName,
+                      createdAt: nowStamp(),
+                    };
+                    setState((prev) => ({
+                      ...prev,
+                      archiveDocs: [doc, ...prev.archiveDocs],
+                      auditLog: appendAudit(prev, currentUser.displayName, `Devlet Arşivi belgesi eklendi: ${doc.title}`),
+                    }));
+                    dbCreateArchiveDoc(doc, currentUser.displayName).catch((e: any) =>
+                      showToast(`Arşiv kayıt hatası: ${e?.message || e}`, 'error')
+                    );
+                    setArchDocNo('');
+                    setArchTitle('');
+                    setArchCategory('');
+                    setArchDate('');
+                    setArchSummary('');
+                    showToast('Arşiv belgesi eklendi.', 'success');
+                  }}
+                  style={styles.primaryBtn}
+                >
+                  <Ionicons name="add-circle-outline" size={16} color="#fff" />
+                  <Text style={styles.primaryBtnText}>Arşive Kaydet</Text>
+                </Pressable>
+              </View>
+            )}
+
+            <View style={[styles.card, { gap: 10 }]}>
+              <Text style={styles.cardTitle}>Arşiv Kayıtları</Text>
+              {(() => {
+                const q = archiveSearch.trim().toLowerCase();
+                const list = state.archiveDocs.filter((d) => {
+                  const catOk = archiveCategory === 'Tümü' || (d.category || 'Genel') === archiveCategory;
+                  const qOk =
+                    !q ||
+                    d.title.toLowerCase().includes(q) ||
+                    d.docNo.toLowerCase().includes(q) ||
+                    d.category.toLowerCase().includes(q) ||
+                    d.summary.toLowerCase().includes(q);
+                  return catOk && qOk;
+                });
+                if (list.length === 0) {
+                  return (
+                    <Text style={styles.bodyTextSmall}>
+                      {state.archiveDocs.length === 0
+                        ? 'Devlet Arşivinde henüz kayıtlı belge bulunmuyor.'
+                        : 'Aramanızla eşleşen arşiv belgesi bulunamadı.'}
+                    </Text>
+                  );
+                }
+                return list.map((d) => (
+                  <View key={d.id} style={[styles.listItemCol, { gap: 4 }]}>
+                    <View style={styles.rowBetween}>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={styles.listItemTitle}>
+                          {d.title} {d.docNo ? `(${d.docNo})` : ''}
+                        </Text>
+                        <Text style={[styles.bodyTextSmall, { color: '#475569' }]}>
+                          {d.category || 'Genel'} • {d.docDate || 'Tarih yok'} {d.author ? `• ${d.author}` : ''}
+                        </Text>
+                      </View>
+                      {currentUser && (
+                        <Pressable
+                          onPress={() => {
+                            setState((prev) => ({
+                              ...prev,
+                              archiveDocs: prev.archiveDocs.filter((x) => x.id !== d.id),
+                              auditLog: appendAudit(prev, currentUser.displayName, `Devlet Arşivi belgesi silindi: ${d.title}`),
+                            }));
+                            dbDeleteArchiveDoc(d.id, d.title, currentUser.displayName).catch((e: any) =>
+                              showToast(`Arşiv silme hatası: ${e?.message || e}`, 'error')
+                            );
+                            showToast('Arşiv belgesi silindi.', 'info');
+                          }}
+                          style={[styles.secondaryBtn, { borderColor: '#fecaca', backgroundColor: '#fef2f2', paddingVertical: 5, paddingHorizontal: 10 }]}
+                        >
+                          <Ionicons name="trash-outline" size={14} color="#991b1b" />
+                        </Pressable>
+                      )}
+                    </View>
+                    {!!d.summary && <Text style={styles.bodyText}>{d.summary}</Text>}
+                  </View>
+                ));
+              })()}
+            </View>
           </View>
         )}
 
