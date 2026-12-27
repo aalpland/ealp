@@ -113,6 +113,54 @@ const DELIVERY_OPTIONS = [
   'Nüfus Müdürlüğünden Teslim',
 ];
 
+function CountryFlag({ width = 38, borderColor = 'rgba(255,255,255,0.28)' }: { width?: number; borderColor?: string }) {
+  const height = Math.round(width * (559 / 788));
+  const stripeHeight = height / 3;
+  const crescentSize = Math.max(6, Math.round(stripeHeight * 0.68));
+  const innerSize = Math.round(crescentSize * 0.84);
+  const innerOffset = Math.max(2, Math.round(crescentSize * 0.28));
+  return (
+    <View
+      accessibilityLabel="Ülke Bayrağı"
+      style={{
+        width,
+        height,
+        borderRadius: Math.max(4, Math.round(height * 0.14)),
+        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor,
+        backgroundColor: '#5555FF',
+      }}
+    >
+      <View style={{ flex: 1, backgroundColor: '#5555FF' }} />
+      <View style={{ flex: 1, backgroundColor: '#E1AD01', alignItems: 'center', justifyContent: 'center' }}>
+        <View
+          style={{
+            width: crescentSize,
+            height: crescentSize,
+            borderRadius: crescentSize / 2,
+            backgroundColor: '#00FFFF',
+            overflow: 'hidden',
+          }}
+        >
+          <View
+            style={{
+              position: 'absolute',
+              width: innerSize,
+              height: innerSize,
+              borderRadius: innerSize / 2,
+              backgroundColor: '#E1AD01',
+              left: innerOffset,
+              top: (crescentSize - innerSize) / 2,
+            }}
+          />
+        </View>
+      </View>
+      <View style={{ flex: 1, backgroundColor: '#5555FF' }} />
+    </View>
+  );
+}
+
 export default function App() {
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
@@ -1644,7 +1692,7 @@ export default function App() {
         <View style={[styles.headerInner, isWide && styles.containerWide]}>
           <Pressable onPress={() => setView('home')} style={styles.brandBtn}>
             <View style={styles.brandIcon}>
-              <Ionicons name="shield-checkmark" size={20} color="#fbbf24" />
+              <CountryFlag width={38} />
             </View>
             <View style={{ flexShrink: 1 }}>
               <Text style={styles.brandTitle} numberOfLines={1}>
@@ -2521,7 +2569,7 @@ export default function App() {
             {state.admins.length === 0 ? (
               <View style={styles.formStack}>
                 <View style={{ alignItems: 'center', marginBottom: 4 }}>
-                  <Ionicons name="shield-checkmark" size={38} color="#0c2340" />
+                  <CountryFlag width={68} borderColor="rgba(15,23,42,0.14)" />
                   <Text style={[styles.pageHeading, { textAlign: 'center', marginTop: 8 }]}>
                     İlk Yetkili Hesap Kurulumu
                   </Text>
@@ -3658,12 +3706,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   brandIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: 'rgba(29,78,216,0.28)',
-    borderWidth: 1,
-    borderColor: 'rgba(96,165,250,0.35)',
     alignItems: 'center',
     justifyContent: 'center',
   },
