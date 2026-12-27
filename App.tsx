@@ -25,6 +25,7 @@ import {
   dbApproveRenewal,
   dbConvertAdminToCitizen,
   dbCreateAdmin,
+  dbCreateNotification,
   dbDeleteAllAdmins,
   dbDeleteCitizen,
   dbDeleteCitizenshipApp,
@@ -261,6 +262,18 @@ export default function App() {
   // Add Decree
   const [newDecreeTitle, setNewDecreeTitle] = useState('');
   const [newDecreeSummary, setNewDecreeSummary] = useState('');
+
+  // Admin-Only Test Lab
+  const [testDbChecking, setTestDbChecking] = useState(false);
+  const [testDbHealth, setTestDbHealth] = useState<{ ok: boolean; latencyMs: number; errorCode?: string; appVersion?: string; checkedAt: string } | null>(null);
+  const [testIdInput, setTestIdInput] = useState('');
+  const [testNotifTarget, setTestNotifTarget] = useState('');
+  const [testNotifTitle, setTestNotifTitle] = useState('EAlp Test Bildirimi');
+  const [testNotifBody, setTestNotifBody] = useState('Yetkili test laboratuvarından gönderilen doğrulama bildirimi.');
+  const [testRememberInfo, setTestRememberInfo] = useState<string | null>(null);
+  const [testVerCurrent, setTestVerCurrent] = useState(APP_VERSION);
+  const [testVerLatest, setTestVerLatest] = useState(APP_VERSION);
+  const [testGeneratedRefs, setTestGeneratedRefs] = useState<{ alp: string; ynl: string } | null>(null);
 
   // Add Additional Admin
   const [newAdminName, setNewAdminName] = useState('');
@@ -1525,6 +1538,109 @@ export default function App() {
     showToast(`${citizen.fullName} yetkili yapıldı (${role}).`, 'success');
   }
 
+  // Admin-Only Test Lab Handlers
+  async function handleRunHealthCheck() {
+    setTestDbChecking(true);
+    const start = Date.now();
+    try {
+      const res = await dbTestConnection();
+      const latencyMs = Date.now() - start;
+      setTestDbHealth({
+        ok: res.ok,
+        latencyMs,
+        errorCode: res.errorCode,
+        appVersion: res.appVersion,
+        checkedAt: nowStamp(),
+      });
+      showToast(res.ok ? `Bağlantı başarılı (${latencyMs} ms).` : `Bağlantı hatası: ${res.errorCode || 'Bilinmiyor'}`, res.ok ? 'success' : 'error');
+    } catch (e: any) {
+      setTestDbHealth({
+        ok: false,
+        latencyMs: Date.now() - start,
+        errorCode: e?.message || 'Hata',
+        checkedAt: nowStamp(),
+      });
+      showToast('Sağlık kontrolü başarısız.', 'error');
+    } finally {
+      setTestDbChecking(false);
+    }
+  }
+
+  async function handleReloadAllFromSupabase() {
+    const start = Date.now();
+    try {
+      const fresh = await dbLoadAllData();
+      setState(fresh);
+      showToast(`Veriler yenilendi (${Date.now() - start} ms).`, 'success');
+    } catch (e: any) {
+      showToast(`Yenileme hatası: ${e?.message || e}`, 'error');
+    }
+  }
+
+  async function handleInspectRememberStorage() {
+    try {
+      const raw = await AsyncStorage.getItem(REMEMBER_KEY);
+      if (!raw) {
+        setTestRememberInfo('Kayıtlı oturum bulunmuyor.');
+        return;
+      }
+      const parsed = JSON.parse(raw);
+      const masked = {
+        ...parsed,
+        password: parsed?.password ? '*** (gizli)' : '(boş)',
+      };
+      setTestRememberInfo(JSON.stringify(masked, null, 2));
+    } catch (e: any) {
+      setTestRememberInfo(`Okuma hatası: ${e?.message || e}`);
+    }
+  }
+
+  async function handleClearRememberStorage() {
+    try {
+      await AsyncStorage.removeItem(REMEMBER_KEY);
+      setTestRememberInfo('Kayıtlı Beni Hatırla verisi temizlendi.');
+      showToast('Beni Hatırla verisi silindi.', 'info');
+    } catch (e: any) {
+      showToast(`Temizleme hatası: ${e?.message || e}`, 'error');
+    }
+  }
+
+  async function handleTestPhoneNotification() {
+    const title = testNotifTitle.trim() || 'EAlp Test Bildirimi';
+    const body = testNotifBody.trim() || 'Yerel telefon bildirimi testi.';
+    try {
+      await ensurePhoneNotificationPermission();
+      await sendLocalPhoneNotification(title, body);
+      showToast(Platform.OS === 'web' ? 'Web ortamında yerel OS bildirimi desteklenmez.' : 'Yerel telefon bildirimi tetiklendi.', Platform.OS === 'web' ? 'info' : 'success');
+    } catch (e: any) {
+      showToast(`Bildirim hatası: ${e?.message || e}`, 'error');
+    }
+  }
+
+  async function handleTestSupabaseNotification() {
+    const target = (testNotifTarget.trim() || currentUser?.ackn || '').trim();
+    if (!target) {
+      showToast('Hedef kimlik no veya takip kodu girin.', 'error');
+      return;
+    }
+    const title = testNotifTitle.trim() || 'EAlp Test Bildirimi';
+    const body = testNotifBody.trim() || 'Supabase bildirim hattı testi.';
+    try {
+      await dbCreateNotification(target, title, body);
+      showToast(`Supabase bildirimi gönderildi (${target}).`, 'success');
+    } catch (e: any) {
+      showToast(`Supabase bildirim hatası: ${e?.message || e}`, 'error');
+    }
+  }
+
+  function handleGenerateTestRefs() {
+    setTestGeneratedRefs({
+      alp: generateRef('ALP'),
+      ynl: generateRef('YNL'),
+    });
+    showToast('Örnek takip kodları üretildi.', 'info');
+  }
+
   // Delete All Admin Accounts
   function handleDeleteAllAdmins() {
     setState((prev) => ({
@@ -2771,6 +2887,7 @@ export default function App() {
                 { id: 'registry', label: `Nüfus Kütüğü (${state.citizens.length})` },
                 { id: 'chat', label: 'Yetkili Sohbet' },
                 { id: 'settings', label: 'Ülke Ayarları' },
+                { id: 'test', label: 'Test Lab' },
               ].map((t) => {
                 const active = adminTab === t.id;
                 return (
@@ -3597,6 +3714,264 @@ export default function App() {
                     <Ionicons name="key-outline" size={16} color="#fff" />
                     <Text style={styles.primaryBtnText}>Parolamı Güncelle</Text>
                   </Pressable>
+                </View>
+              </View>
+            )}
+
+            {/* Admin-Only Test Lab Tab */}
+            {adminTab === 'test' && (
+              <View style={{ gap: 16 }}>
+                <View style={styles.noteBox}>
+                  <Text style={{ fontSize: 13, lineHeight: 19, color: '#1E3A8A' }}>
+                    Bu bölüm yalnızca giriş yapmış yetkililer içindir. Canlı veritabanına sahte vatandaş veya sahte başvuru kaydı eklemeden sistem sağlığını, regex doğrulamasını, bildirim hattını, yerel depolamayı ve arayüz bileşenlerini test edebilirsiniz.
+                  </Text>
+                </View>
+
+                <View style={[styles.card, styles.formStack]}>
+                  <Text style={styles.cardTitle}>1. Sistem ve Supabase Sağlık Kontrolü</Text>
+                  <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                    <View style={[styles.statBox, { flex: 1 }]}>
+                      <Text style={styles.statLabel}>Uygulama Sürümü</Text>
+                      <Text style={styles.statNumber}>{APP_VERSION}</Text>
+                    </View>
+                    <View style={[styles.statBox, { flex: 1 }]}>
+                      <Text style={styles.statLabel}>Platform</Text>
+                      <Text style={styles.statNumber}>{Platform.OS.toUpperCase()}</Text>
+                    </View>
+                    <View style={[styles.statBox, { flex: 1 }]}>
+                      <Text style={styles.statLabel}>Bağlantı Gecikmesi</Text>
+                      <Text style={styles.statNumber}>
+                        {testDbHealth ? `${testDbHealth.latencyMs} ms` : '—'}
+                      </Text>
+                    </View>
+                  </View>
+                  {testDbHealth && (
+                    <View style={styles.listItem}>
+                      <Text style={styles.listItemTitle}>
+                        Durum: {testDbHealth.ok ? 'Bağlı' : `Hata (${testDbHealth.errorCode || 'Bilinmiyor'})`}
+                      </Text>
+                      <Text style={styles.listItemSub}>
+                        Sunucu sürümü: {testDbHealth.appVersion || 'Tanımlı değil'} • Son kontrol: {testDbHealth.checkedAt}
+                      </Text>
+                    </View>
+                  )}
+                  <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                    <Pressable
+                      onPress={handleRunHealthCheck}
+                      disabled={testDbChecking}
+                      style={[styles.primaryBtn, { flex: 1 }]}
+                    >
+                      <Ionicons name="pulse-outline" size={16} color="#fff" />
+                      <Text style={styles.primaryBtnText}>
+                        {testDbChecking ? 'Kontrol Ediliyor...' : 'Sağlık Kontrolünü Çalıştır'}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={handleReloadAllFromSupabase}
+                      style={[styles.secondaryBtn, { flex: 1, justifyContent: 'center' }]}
+                    >
+                      <Ionicons name="refresh-outline" size={16} color="#1D4ED8" />
+                      <Text style={styles.secondaryBtnText}>Verileri Yeniden Yükle</Text>
+                    </Pressable>
+                  </View>
+                </View>
+
+                <View style={[styles.card, styles.formStack]}>
+                  <Text style={styles.cardTitle}>2. Canlı Tablo ve Kayıt Özeti</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                    {[
+                      { label: 'Vatandaş', value: state.citizens.length },
+                      { label: 'Vatandaşlık Başv.', value: state.citizenshipApps.length },
+                      { label: 'Bekleyen Vat.', value: pendingCzCount },
+                      { label: 'Kimlik Yenileme', value: state.renewalRequests.length },
+                      { label: 'Yetkili', value: state.admins.length },
+                      { label: 'Eyalet', value: state.regions.length },
+                      { label: 'Kararname', value: state.decrees.length },
+                      { label: 'Denetim Kaydı', value: state.auditLog.length },
+                    ].map((kpi) => (
+                      <View key={kpi.label} style={[styles.statBox, { minWidth: 120, flexGrow: 1 }]}>
+                        <Text style={styles.statLabel}>{kpi.label}</Text>
+                        <Text style={styles.statNumber}>{kpi.value}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+
+                <View style={[styles.card, styles.formStack]}>
+                  <Text style={styles.cardTitle}>3. Kimlik No ve Format Doğrulayıcı</Text>
+                  <Text style={styles.pageSub}>
+                    Kural: eyaletKodu(harf)|kimlikNumarası(rakam)
+                  </Text>
+                  <TextInput
+                    style={styles.input}
+                    value={testIdInput}
+                    onChangeText={setTestIdInput}
+                    autoCapitalize="characters"
+                    placeholder="Örn: ALP|1001"
+                    placeholderTextColor="#94a3b8"
+                  />
+                  {testIdInput.trim().length > 0 && (() => {
+                    const trimmed = testIdInput.trim();
+                    const matches = ID_NUMBER_REGEX.test(trimmed);
+                    const inCitizens = state.citizens.some((c) => c.ackn === trimmed);
+                    const inAdmins = state.admins.some((a) => a.ackn === trimmed);
+                    return (
+                      <View style={styles.listItem}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1, backgroundColor: matches ? '#ECFDF5' : '#FEF2F2', borderColor: matches ? '#A7F3D0' : '#FECACA' }}>
+                            <Text style={{ fontSize: 12, fontWeight: '700', color: matches ? '#059669' : '#DC2626' }}>
+                              {matches ? 'Format Geçerli' : 'Format Geçersiz'}
+                            </Text>
+                          </View>
+                          <Text style={styles.codeTag}>{trimmed}</Text>
+                        </View>
+                        <Text style={styles.listItemSub}>
+                          Vatandaş kütüğünde: {inCitizens ? 'Kayıtlı' : 'Yok'} • Yetkili listesinde: {inAdmins ? 'Kayıtlı' : 'Yok'}
+                        </Text>
+                      </View>
+                    );
+                  })()}
+                </View>
+
+                <View style={[styles.card, styles.formStack]}>
+                  <Text style={styles.cardTitle}>4. Bildirim ve Toast Test Merkezi</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    <Pressable
+                      onPress={() => showToast('Bilgi toast testi başarılı.', 'info')}
+                      style={styles.secondaryBtn}
+                    >
+                      <Text style={styles.secondaryBtnText}>Toast: Bilgi</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => showToast('Başarı toast testi başarılı.', 'success')}
+                      style={[styles.secondaryBtn, { borderColor: '#A7F3D0', backgroundColor: '#ECFDF5' }]}
+                    >
+                      <Text style={[styles.secondaryBtnText, { color: '#059669' }]}>Toast: Başarı</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => showToast('Hata toast testi başarılı.', 'error')}
+                      style={[styles.secondaryBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                    >
+                      <Text style={[styles.secondaryBtnText, { color: '#DC2626' }]}>Toast: Hata</Text>
+                    </Pressable>
+                  </View>
+                  <TextInput
+                    style={styles.input}
+                    value={testNotifTarget}
+                    onChangeText={setTestNotifTarget}
+                    autoCapitalize="characters"
+                    placeholder={`Hedef kimlik no / takip kodu (boşsa: ${currentUser.ackn || 'kendi kodunuz'})`}
+                    placeholderTextColor="#94a3b8"
+                  />
+                  <TextInput
+                    style={styles.input}
+                    value={testNotifTitle}
+                    onChangeText={setTestNotifTitle}
+                    placeholder="Bildirim başlığı"
+                    placeholderTextColor="#94a3b8"
+                  />
+                  <TextInput
+                    style={styles.input}
+                    value={testNotifBody}
+                    onChangeText={setTestNotifBody}
+                    placeholder="Bildirim içeriği"
+                    placeholderTextColor="#94a3b8"
+                  />
+                  <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                    <Pressable onPress={handleTestPhoneNotification} style={[styles.secondaryBtn, { flex: 1, justifyContent: 'center' }]}>
+                      <Ionicons name="notifications-outline" size={16} color="#1D4ED8" />
+                      <Text style={styles.secondaryBtnText}>Telefon Bildirimi Test Et</Text>
+                    </Pressable>
+                    <Pressable onPress={handleTestSupabaseNotification} style={[styles.primaryBtn, { flex: 1 }]}>
+                      <Ionicons name="paper-plane-outline" size={16} color="#fff" />
+                      <Text style={styles.primaryBtnText}>Supabase Bildirimi Gönder</Text>
+                    </Pressable>
+                  </View>
+                </View>
+
+                <View style={[styles.card, styles.formStack]}>
+                  <Text style={styles.cardTitle}>5. Beni Hatırla (AsyncStorage) Denetimi</Text>
+                  <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                    <Pressable onPress={handleInspectRememberStorage} style={[styles.secondaryBtn, { flex: 1, justifyContent: 'center' }]}>
+                      <Ionicons name="search-outline" size={16} color="#1D4ED8" />
+                      <Text style={styles.secondaryBtnText}>Kaydı Oku</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={handleClearRememberStorage}
+                      style={[styles.secondaryBtn, { flex: 1, justifyContent: 'center', borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                    >
+                      <Ionicons name="trash-outline" size={16} color="#DC2626" />
+                      <Text style={[styles.secondaryBtnText, { color: '#DC2626' }]}>Kaydı Temizle</Text>
+                    </Pressable>
+                  </View>
+                  {testRememberInfo && (
+                    <View style={styles.refBox}>
+                      <Text style={[styles.listItemSub, { fontFamily: MONO_FONT }]}>{testRememberInfo}</Text>
+                    </View>
+                  )}
+                </View>
+
+                <View style={[styles.card, styles.formStack]}>
+                  <Text style={styles.cardTitle}>6. Sürüm Karşılaştırma ve Takip Kodu Üreteci</Text>
+                  <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                    <View style={styles.fieldCol}>
+                      <Text style={styles.label}>Mevcut Sürüm</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={testVerCurrent}
+                        onChangeText={setTestVerCurrent}
+                        placeholder="1.3.1"
+                        placeholderTextColor="#94a3b8"
+                      />
+                    </View>
+                    <View style={styles.fieldCol}>
+                      <Text style={styles.label}>Sunucu Sürümü</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={testVerLatest}
+                        onChangeText={setTestVerLatest}
+                        placeholder="1.3.2"
+                        placeholderTextColor="#94a3b8"
+                      />
+                    </View>
+                  </View>
+                  {(() => {
+                    const outdated = isVersionOlder(testVerCurrent.trim() || '0.0.0', testVerLatest.trim() || '0.0.0');
+                    return (
+                      <View style={{ alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1, backgroundColor: outdated ? '#FFFBEB' : '#ECFDF5', borderColor: outdated ? '#FDE68A' : '#A7F3D0' }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: outdated ? '#D97706' : '#059669' }}>
+                          {outdated ? 'Güncelleme Gerekli (Uyarı Çıkar)' : 'Güncel (Uyarı Çıkmaz)'}
+                        </Text>
+                      </View>
+                    );
+                  })()}
+                  <Pressable onPress={handleGenerateTestRefs} style={[styles.secondaryBtn, { alignSelf: 'flex-start' }]}>
+                    <Ionicons name="barcode-outline" size={16} color="#1D4ED8" />
+                    <Text style={styles.secondaryBtnText}>Örnek Takip Kodları Üret</Text>
+                  </Pressable>
+                  {testGeneratedRefs && (
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                      <Text style={styles.codeTag}>Vatandaşlık: {testGeneratedRefs.alp}</Text>
+                      <Text style={styles.codeTag}>Yenileme: {testGeneratedRefs.ynl}</Text>
+                    </View>
+                  )}
+                </View>
+
+                <View style={[styles.card, styles.formStack]}>
+                  <Text style={styles.cardTitle}>7. Bayrak ve Durum Rozeti Önizleme</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+                    {[24, 38, 68, 96].map((w) => (
+                      <View key={w} style={{ alignItems: 'center', gap: 4 }}>
+                        <CountryFlag width={w} borderColor="rgba(15,23,42,0.14)" />
+                        <Text style={styles.statLabel}>{w}px</Text>
+                      </View>
+                    ))}
+                  </View>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+                    {renderStatusBadge('approved')}
+                    {renderStatusBadge('pending')}
+                    {renderStatusBadge('rejected')}
+                  </View>
                 </View>
               </View>
             )}
