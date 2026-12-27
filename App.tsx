@@ -5,6 +5,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -288,6 +289,22 @@ export default function App() {
   const [editCitizenExpiries, setEditCitizenExpiries] = useState<Record<string, string>>({});
   const [chatDraft, setChatDraft] = useState('');
   const [chatSending, setChatSending] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  async function handlePullToRefresh() {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      const fresh = await dbLoadAllData();
+      setState(fresh);
+      syncSettingsDraft(fresh);
+      showToast('Veriler güncellendi.', 'success');
+    } catch (e: any) {
+      showToast(`Yenileme hatası: ${e?.message || e}`, 'error');
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   async function handleAutoUpdateAndroid() {
     if (Platform.OS !== 'android') return;
@@ -1938,6 +1955,14 @@ export default function App() {
       <ScrollView
         style={styles.mainScroll}
         contentContainerStyle={[styles.mainContent, isWide && styles.containerWide]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handlePullToRefresh}
+            colors={['#1D4ED8']}
+            tintColor="#1D4ED8"
+          />
+        }
       >
         {/* ==================== HOME ==================== */}
         {view === 'home' && (
