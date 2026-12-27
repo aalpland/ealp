@@ -53,6 +53,7 @@ import {
   dbUpdateRegion,
 } from './src/db';
 import { ensurePhoneNotificationPermission, sendLocalPhoneNotification } from './src/notify';
+import { APK_DOWNLOAD_URL, downloadAndInstallAndroidApk, UpdateStage } from './src/updater';
 import {
   AdminAccount,
   AdminMessage,
@@ -77,7 +78,7 @@ import {
 import appConfig from './app.json';
 
 const APP_VERSION = appConfig.expo.version || '1.0.0';
-const UPDATE_URL = 'https://alpland-ealp.vercel.app';
+const UPDATE_URL = APK_DOWNLOAD_URL;
 
 const CITIZENSHIP_STEPS = [
   'Beklemede',
@@ -170,6 +171,8 @@ export default function App() {
   const [hydrated, setHydrated] = useState(false);
   const [supabaseErrorCode, setSupabaseErrorCode] = useState<string | null>(null);
   const [updateRequiredVersion, setUpdateRequiredVersion] = useState<string | null>(null);
+  const [updateStage, setUpdateStage] = useState<UpdateStage>('idle');
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
   const [view, setView] = useState<AppView>('home');
   const [adminTab, setAdminTab] = useState<AdminTab>('overview');
@@ -286,6 +289,18 @@ export default function App() {
   const [chatDraft, setChatDraft] = useState('');
   const [chatSending, setChatSending] = useState(false);
 
+  async function handleAutoUpdateAndroid() {
+    if (Platform.OS !== 'android') return;
+    setUpdateError(null);
+    setUpdateStage('downloading');
+    await downloadAndInstallAndroidApk((stage, detail) => {
+      setUpdateStage(stage);
+      if (stage === 'error') {
+        setUpdateError(detail || 'Güncelleme indirilemedi.');
+      }
+    });
+  }
+
   async function initializeApp() {
     setHydrated(false);
     setSupabaseErrorCode(null);
@@ -303,6 +318,7 @@ export default function App() {
     ) {
       setUpdateRequiredVersion(health.appVersion);
       setHydrated(true);
+      handleAutoUpdateAndroid();
       return;
     }
     try {
@@ -1715,39 +1731,61 @@ export default function App() {
             { maxWidth: 520, width: '90%', alignItems: 'center', gap: 14, padding: 28 },
           ]}
         >
-          <Ionicons name="arrow-up-circle-outline" size={44} color="#b45309" />
+          <Ionicons name="arrow-up-circle-outline" size={44} color="#1D4ED8" />
           <Text
             style={{
               fontSize: 16,
               fontWeight: '700',
-              color: '#0f172a',
+              color: '#111827',
               textAlign: 'center',
               lineHeight: 24,
             }}
           >
-            Sürümünüz güncel değil. Lütfen alpland-ealp.vercel.app üzerinden yeni sürümü indirin.
+            {updateStage === 'downloading'
+              ? 'Yeni sürüm indiriliyor...'
+              : updateStage === 'installing'
+              ? 'Kurulum ekranı açılıyor...'
+              : 'Yeni bir EAlp sürümü mevcut. Güncelleme otomatik indirilip kuruluma hazırlanıyor.'}
           </Text>
           <View
             style={{
-              backgroundColor: '#fffbeb',
-              borderColor: '#fde68a',
+              backgroundColor: '#EFF6FF',
+              borderColor: '#BFDBFE',
               borderWidth: 1,
-              borderRadius: 8,
+              borderRadius: 10,
               paddingHorizontal: 14,
               paddingVertical: 8,
             }}
           >
-            <Text style={{ color: '#92400e', fontWeight: '700', fontSize: 13 }}>
+            <Text style={{ color: '#1E3A8A', fontWeight: '700', fontSize: 13, fontFamily: MONO_FONT }}>
               Mevcut: v{APP_VERSION} • Güncel: v{updateRequiredVersion}
             </Text>
           </View>
+          {(updateStage === 'downloading' || updateStage === 'installing') && (
+            <ActivityIndicator size="small" color="#1D4ED8" />
+          )}
+          {updateError && (
+            <Text style={{ color: '#DC2626', fontSize: 13, textAlign: 'center' }}>
+              {updateError}
+            </Text>
+          )}
           <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
             <Pressable
-              onPress={() => Linking.openURL(UPDATE_URL)}
-              style={[styles.primaryBtn, { backgroundColor: '#166534' }]}
+              onPress={handleAutoUpdateAndroid}
+              disabled={updateStage === 'downloading'}
+              style={styles.primaryBtn}
             >
               <Ionicons name="download-outline" size={16} color="#fff" />
-              <Text style={styles.primaryBtnText}>Siteyi Aç</Text>
+              <Text style={styles.primaryBtnText}>
+                {updateStage === 'downloading' ? 'İndiriliyor...' : 'Otomatik İndir ve Kur'}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => Linking.openURL(UPDATE_URL)}
+              style={styles.secondaryBtn}
+            >
+              <Ionicons name="open-outline" size={16} color="#1D4ED8" />
+              <Text style={styles.secondaryBtnText}>Tarayıcıda İndir</Text>
             </Pressable>
             <Pressable onPress={initializeApp} style={styles.primaryBtn}>
               <Ionicons name="refresh" size={16} color="#fff" />
