@@ -1509,7 +1509,6 @@ export default function App() {
     };
     setState((prev) => ({
       ...prev,
-      citizens: prev.citizens.filter((c) => c.ackn !== citizen.ackn),
       admins: [...prev.admins, acc],
       auditLog: appendAudit(
         prev,

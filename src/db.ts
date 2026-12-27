@@ -364,9 +364,6 @@ export async function dbPromoteCitizenToAdmin(
   });
   if (adErr) throw adErr;
 
-  const { error: delErr } = await sb.from('citizens').delete().eq('ackn', citizenAckn);
-  if (delErr) throw delErr;
-
   await logAudit(actor, `${admin.displayName} (${citizenAckn}) "${admin.roleTitle}" rolüyle yetkili yapıldı.`);
 }
 
