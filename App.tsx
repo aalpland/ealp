@@ -200,7 +200,6 @@ export default function App() {
   const [czBirthPlace, setCzBirthPlace] = useState('');
   const [czMotherName, setCzMotherName] = useState('');
   const [czFatherName, setCzFatherName] = useState('');
-  const [czEmail, setCzEmail] = useState('');
   const [czProfession, setCzProfession] = useState('');
   const [czRegion, setCzRegion] = useState('');
   const [czStatement, setCzStatement] = useState('');
@@ -503,7 +502,7 @@ export default function App() {
 
   // Submit Citizenship Application
   function handleCitizenshipSubmit() {
-    if (!czFirstName.trim() || !czLastName.trim() || !czEmail.trim() || !czStatement.trim()) {
+    if (!czFirstName.trim() || !czLastName.trim() || !czStatement.trim()) {
       showToast('Lütfen zorunlu alanları doldurun.', 'error');
       return;
     }
@@ -518,7 +517,7 @@ export default function App() {
       fatherName: czFatherName.trim(),
       birthDate: '',
       birthPlace: czBirthPlace.trim() || 'Belirtilmedi',
-      email: czEmail.trim(),
+      email: '',
       profession: czProfession.trim(),
       region: czRegion.trim() || (state.regions[0]?.name ?? 'Belirtilmedi'),
       statement: czStatement.trim(),
@@ -539,7 +538,6 @@ export default function App() {
     setCzBirthPlace('');
     setCzMotherName('');
     setCzFatherName('');
-    setCzEmail('');
     setCzProfession('');
     setCzRegion('');
     setCzStatement('');
@@ -2105,29 +2103,15 @@ export default function App() {
                 </View>
               </View>
 
-              <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
-                <View style={styles.fieldCol}>
-                  <Text style={styles.label}>E-posta *</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={czEmail}
-                    onChangeText={setCzEmail}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    placeholder="eposta@adresiniz"
-                    placeholderTextColor="#94a3b8"
-                  />
-                </View>
-                <View style={styles.fieldCol}>
-                  <Text style={styles.label}>Meslek</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={czProfession}
-                    onChangeText={setCzProfession}
-                    placeholder="Mesleğiniz"
-                    placeholderTextColor="#94a3b8"
-                  />
-                </View>
+              <View>
+                <Text style={styles.label}>Meslek</Text>
+                <TextInput
+                  style={styles.input}
+                  value={czProfession}
+                  onChangeText={setCzProfession}
+                  placeholder="Mesleğiniz"
+                  placeholderTextColor="#94a3b8"
+                />
               </View>
 
               <View>

@@ -75,7 +75,7 @@ CREATE TABLE public.citizenship_apps (
   father_name TEXT NOT NULL DEFAULT '',
   birth_date TEXT NOT NULL DEFAULT '',
   birth_place TEXT NOT NULL DEFAULT '',
-  email TEXT NOT NULL,
+  email TEXT NOT NULL DEFAULT '',
   profession TEXT NOT NULL DEFAULT '',
   region TEXT NOT NULL,
   statement TEXT NOT NULL,
