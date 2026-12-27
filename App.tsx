@@ -1609,9 +1609,17 @@ export default function App() {
     const title = testNotifTitle.trim() || 'EAlp Test Bildirimi';
     const body = testNotifBody.trim() || 'Yerel telefon bildirimi testi.';
     try {
-      await ensurePhoneNotificationPermission();
-      await sendLocalPhoneNotification(title, body);
-      showToast(Platform.OS === 'web' ? 'Web ortamında yerel OS bildirimi desteklenmez.' : 'Yerel telefon bildirimi tetiklendi.', Platform.OS === 'web' ? 'info' : 'success');
+      const sent = await sendLocalPhoneNotification(title, body);
+      if (sent) {
+        showToast(Platform.OS === 'web' ? 'Tarayıcı bildirimi gönderildi.' : 'Yerel telefon bildirimi tetiklendi.', 'success');
+      } else {
+        showToast(
+          Platform.OS === 'web'
+            ? 'Tarayıcı bildirim izni verilmedi veya bu tarayıcı desteklemiyor.'
+            : 'Bildirim izni verilmedi veya gönderilemedi.',
+          'error'
+        );
+      }
     } catch (e: any) {
       showToast(`Bildirim hatası: ${e?.message || e}`, 'error');
     }

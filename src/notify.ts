@@ -13,7 +13,17 @@ async function loadNotificationsModule() {
 }
 
 export async function ensurePhoneNotificationPermission(): Promise<boolean> {
-  if (Platform.OS === 'web') return false;
+  if (Platform.OS === 'web') {
+    if (typeof window === 'undefined' || !('Notification' in window)) return false;
+    try {
+      if (window.Notification.permission === 'granted') return true;
+      if (window.Notification.permission === 'denied') return false;
+      const requested = await window.Notification.requestPermission();
+      return requested === 'granted';
+    } catch {
+      return false;
+    }
+  }
   const Notifications = await loadNotificationsModule();
   if (!Notifications) return false;
 
@@ -50,14 +60,24 @@ export async function ensurePhoneNotificationPermission(): Promise<boolean> {
   }
 }
 
-export async function sendLocalPhoneNotification(title: string, body: string): Promise<void> {
-  if (Platform.OS === 'web') return;
+export async function sendLocalPhoneNotification(title: string, body: string): Promise<boolean> {
+  if (Platform.OS === 'web') {
+    if (typeof window === 'undefined' || !('Notification' in window)) return false;
+    try {
+      const allowed = await ensurePhoneNotificationPermission();
+      if (!allowed) return false;
+      new window.Notification(title, { body });
+      return true;
+    } catch {
+      return false;
+    }
+  }
   const Notifications = await loadNotificationsModule();
-  if (!Notifications) return;
+  if (!Notifications) return false;
 
   try {
     const allowed = await ensurePhoneNotificationPermission();
-    if (!allowed) return;
+    if (!allowed) return false;
     await Notifications.scheduleNotificationAsync({
       content: {
         title,
@@ -66,7 +86,9 @@ export async function sendLocalPhoneNotification(title: string, body: string): P
       },
       trigger: null,
     });
+    return true;
   } catch {
     // Sessizce yoksay (izin reddedilmiş veya emülatör/platform desteği yoksa uygulama çökmesin)
+    return false;
   }
 }
