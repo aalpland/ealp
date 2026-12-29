@@ -120,7 +120,7 @@ const DELIVERY_OPTIONS = [
   'Nüfus Müdürlüğünden Teslim',
 ];
 
-const MINISTRY_PRESETS = ['Teknoloji Bakanlığı', 'Dışişleri Bakanlığı'];
+const MINISTRY_PRESETS = ['Teknoloji Bakanlığı', 'Dışişleri Bakanlığı', 'Cumhurbaşkanlığı'];
 
 function parseMinistries(raw?: string): string[] {
   if (!raw) return [];
@@ -2311,13 +2311,19 @@ export default function App() {
                         { id: 'renewal' as AppView, label: 'Kimlik Yenileme', desc: 'Yeni seri no ile kimlik yenileme talebi' },
                         { id: 'tech_ministry' as AppView, label: 'Teknoloji Bakanlığı', desc: 'Site Geri Bildirimi ve bakanlık hizmetleri' },
                         { id: 'foreign_ministry' as AppView, label: 'Dışişleri Bakanlığı', desc: 'Dışişleri bakanlık hizmetleri' },
+                        { id: 'presidency' as AppView, label: 'Cumhurbaşkanlığı', desc: 'Cumhurbaşkanlığı hizmetleri ve duyuruları' },
                       ]
                     : []),
                   { id: 'admin' as AppView, label: 'Alpland Girişi', desc: 'Vatandaş ve yetkili hesap girişi' },
                 ].filter((s) => {
                   const hay = `${s.label} ${s.desc}`.toLocaleLowerCase('tr-TR');
                   const needle = q.toLocaleLowerCase('tr-TR');
-                  return hay.includes(needle) || (s.id === 'foreign_ministry' && 'disisleri bakanligi'.includes(needle));
+                  return (
+                    hay.includes(needle) ||
+                    (s.id === 'foreign_ministry' && 'disisleri bakanligi'.includes(needle)) ||
+                    (s.id === 'presidency' &&
+                      ('cumhurbaskanligi'.includes(needle) || 'cumhurbaskani'.includes(needle) || 'cumhurbaşkanı'.includes(needle)))
+                  );
                 });
                 const decreeHits = state.decrees.filter(
                   (d) => d.title.toLowerCase().includes(q) || d.summary.toLowerCase().includes(q)
@@ -2329,7 +2335,8 @@ export default function App() {
                 return (
                   <View style={{ gap: 8 }}>
                     {services.map((s) => {
-                      const isMinistry = s.id === 'tech_ministry' || s.id === 'foreign_ministry';
+                      const isMinistry =
+                        s.id === 'tech_ministry' || s.id === 'foreign_ministry' || s.id === 'presidency';
                       return (
                         <Pressable
                           key={s.id}
@@ -2356,6 +2363,22 @@ export default function App() {
                               }}
                             >
                               <Ionicons name="globe-outline" size={16} color="#1D4ED8" />
+                            </View>
+                          )}
+                          {s.id === 'presidency' && (
+                            <View
+                              style={{
+                                width: 28,
+                                height: 28,
+                                borderRadius: 14,
+                                backgroundColor: '#FEF3C7',
+                                borderWidth: 1,
+                                borderColor: '#FDE68A',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <Ionicons name="business-outline" size={16} color="#92400E" />
                             </View>
                           )}
                           <View style={{ flex: isMinistry ? 1 : undefined, gap: 2 }}>
@@ -3065,6 +3088,55 @@ export default function App() {
           </View>
         )}
 
+        {/* ==================== CUMHURBAŞKANLIĞI ==================== */}
+        {view === 'presidency' && (
+          <View style={{ gap: 16 }}>
+            <View style={[styles.card, { gap: 12 }]}>
+              <View style={styles.rowBetween}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                  <View
+                    style={{
+                      width: 44,
+                      height: 44,
+                      borderRadius: 22,
+                      backgroundColor: '#FEF3C7',
+                      borderWidth: 1,
+                      borderColor: '#FDE68A',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Ionicons name="business-outline" size={24} color="#92400E" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.pageHeading}>Cumhurbaşkanlığı</Text>
+                    <Text style={styles.pageSub}>
+                      Cumhurbaşkanlığı hizmetleri ve duyuruları
+                    </Text>
+                  </View>
+                </View>
+                <Pressable onPress={() => setView('home')} style={styles.secondaryBtn}>
+                  <Text style={styles.secondaryBtnText}>Ana Sayfa</Text>
+                </Pressable>
+              </View>
+              {!currentUser && !currentCitizen ? (
+                <View style={styles.noteBox}>
+                  <Text style={{ fontSize: 13, lineHeight: 19, color: '#1E3A8A' }}>
+                    Cumhurbaşkanlığı hizmetlerini kullanmak için lütfen önce Alpland Girişi yapın.
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.listItemCol}>
+                  <Text style={styles.listItemTitle}>Kurum Hizmetleri</Text>
+                  <Text style={styles.bodyTextSmall}>
+                    Bu kurum için henüz aktif bir çevrimiçi hizmet tanımlanmadı.
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
+        )}
+
         {/* ==================== ALPLAND GİRİŞİ / HESAP ==================== */}
         {view === 'admin' && currentCitizen && (!currentUser || adminViewAsCitizen) && (
           <View style={[styles.card, { gap: 14 }]}>
@@ -3108,7 +3180,7 @@ export default function App() {
                 style={styles.input}
                 value={citizenSearch}
                 onChangeText={setCitizenSearch}
-                placeholder="Örn: Teknoloji Bakanlığı, Dışişleri Bakanlığı..."
+                placeholder="Örn: Teknoloji Bakanlığı, Dışişleri, Cumhurbaşkanlığı..."
                 placeholderTextColor="#94a3b8"
               />
               {(() => {
@@ -3126,11 +3198,51 @@ export default function App() {
                   'disisleri bakanligi'.includes(q) ||
                   'disisleri'.includes(q) ||
                   'bakanlık'.includes(q);
-                if (!techMatch && !foreignMatch) {
+                const presidencyMatch =
+                  'cumhurbaşkanlığı'.includes(q) ||
+                  'cumhurbaşkanı'.includes(q) ||
+                  'cumhurbaskanligi'.includes(q) ||
+                  'cumhurbaskani'.includes(q) ||
+                  'kurum'.includes(q);
+                if (!techMatch && !foreignMatch && !presidencyMatch) {
                   return <Text style={styles.bodyTextSmall}>Eşleşen kurum veya hizmet bulunamadı.</Text>;
                 }
                 return (
                   <View style={{ gap: 8 }}>
+                    {presidencyMatch && (
+                      <Pressable
+                        onPress={() => setView('presidency')}
+                        style={[
+                          styles.listItemCol,
+                          {
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            backgroundColor: '#FFFBEB',
+                            borderColor: '#FDE68A',
+                            gap: 10,
+                          },
+                        ]}
+                      >
+                        <View
+                          style={{
+                            width: 32,
+                            height: 32,
+                            borderRadius: 16,
+                            backgroundColor: '#FFFFFF',
+                            borderWidth: 1,
+                            borderColor: '#FDE68A',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Ionicons name="business-outline" size={18} color="#92400E" />
+                        </View>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={[styles.listItemTitle, { color: '#92400E' }]}>Cumhurbaşkanlığı</Text>
+                          <Text style={styles.bodyTextSmall}>Cumhurbaşkanlığı hizmetleri ve duyuruları</Text>
+                        </View>
+                      </Pressable>
+                    )}
                     {techMatch && (
                       <Pressable
                         onPress={() => setView('tech_ministry')}
@@ -4731,18 +4843,52 @@ export default function App() {
               const isForeignAdmin = normalizedList.some(
                 (m) => m === 'dışişleri bakanlığı' || m === 'disisleri bakanligi' || m === 'dışişleri'
               );
+              const isPresidencyAdmin = normalizedList.some(
+                (m) =>
+                  m === 'cumhurbaşkanlığı' ||
+                  m === 'cumhurbaskanligi' ||
+                  m === 'cumhurbaşkanı' ||
+                  m === 'cumhurbaskani'
+              );
               return (
                 <View style={{ gap: 16 }}>
                   <View style={styles.noteBox}>
                     <Text style={{ fontSize: 13, lineHeight: 19, color: '#1E3A8A' }}>
-                      Bağlı Olduğunuz Bakanlıklar: {ministryList.length > 0 ? ministryList.join(', ') : 'Atanmamış'}.{' '}
+                      Bağlı Olduğunuz Kurumlar: {ministryList.length > 0 ? ministryList.join(', ') : 'Atanmamış'}.{' '}
                       {isTechAdmin
                         ? 'Site Geri Bildirimi kayıtlarını görüntüleyebilir, yanıt/yorum ekleyebilir ve durumlarını güncelleyebilirsiniz.'
-                        : isForeignAdmin
-                        ? 'Dışişleri Bakanlığı için çevrimiçi hizmet tanımlandığında burada görüntülenecektir.'
+                        : isForeignAdmin || isPresidencyAdmin
+                        ? 'Bağlı olduğunuz kurumlar için çevrimiçi hizmet tanımlandığında burada görüntülenecektir.'
                         : 'Site Geri Bildirimi kayıtları yalnızca Teknoloji Bakanlığı\'na bağlı yetkililere gösterilir.'}
                     </Text>
                   </View>
+
+                  {isPresidencyAdmin && (
+                    <View style={[styles.card, { gap: 12 }]}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <View
+                          style={{
+                            width: 32,
+                            height: 32,
+                            borderRadius: 16,
+                            backgroundColor: '#FEF3C7',
+                            borderWidth: 1,
+                            borderColor: '#FDE68A',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Ionicons name="business-outline" size={18} color="#92400E" />
+                        </View>
+                        <Text style={[styles.cardTitle, { flex: 1 }]}>
+                          Cumhurbaşkanlığı — Kurum Hizmetleri
+                        </Text>
+                      </View>
+                      <Text style={styles.emptyHint}>
+                        Bu kurum için henüz aktif bir çevrimiçi hizmet tanımlanmadı.
+                      </Text>
+                    </View>
+                  )}
 
                   {isForeignAdmin && (
                     <View style={[styles.card, { gap: 12 }]}>
