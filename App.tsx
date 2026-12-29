@@ -120,6 +120,38 @@ const DELIVERY_OPTIONS = [
   'Nüfus Müdürlüğünden Teslim',
 ];
 
+const MINISTRY_PRESETS = ['Teknoloji Bakanlığı', 'Dışişleri Bakanlığı'];
+
+function parseMinistries(raw?: string): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLocaleLowerCase('tr-TR');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(trimmed);
+  }
+  return result;
+}
+
+function hasMinistry(raw: string | undefined, target: string): boolean {
+  const key = target.trim().toLocaleLowerCase('tr-TR');
+  return parseMinistries(raw).some((m) => m.toLocaleLowerCase('tr-TR') === key);
+}
+
+function toggleMinistry(raw: string, target: string): string {
+  const list = parseMinistries(raw);
+  const key = target.trim().toLocaleLowerCase('tr-TR');
+  const exists = list.some((m) => m.toLocaleLowerCase('tr-TR') === key);
+  const next = exists
+    ? list.filter((m) => m.toLocaleLowerCase('tr-TR') !== key)
+    : [...list, target.trim()];
+  return next.join(', ');
+}
+
 function CountryFlag({ width = 38, borderColor = 'rgba(255,255,255,0.28)' }: { width?: number; borderColor?: string }) {
   const height = Math.round(width * (559 / 788));
   const stripeHeight = height / 3;
@@ -3861,18 +3893,21 @@ export default function App() {
                           </Pressable>
                         </View>
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-                          {['Teknoloji Bakanlığı', 'Dışişleri Bakanlığı'].map((mName) => {
-                            const selected = (promoteCitizenMinistries[c.ackn] || '').trim() === mName;
+                          {MINISTRY_PRESETS.map((mName) => {
+                            const selected = hasMinistry(promoteCitizenMinistries[c.ackn], mName);
                             return (
                               <Pressable
                                 key={mName}
                                 onPress={() =>
-                                  setPromoteCitizenMinistries((prev) => ({ ...prev, [c.ackn]: mName }))
+                                  setPromoteCitizenMinistries((prev) => ({
+                                    ...prev,
+                                    [c.ackn]: toggleMinistry(prev[c.ackn] || '', mName),
+                                  }))
                                 }
                                 style={[styles.chip, selected && styles.chipActive]}
                               >
                                 <Text style={[styles.chipText, selected && styles.chipTextActive]}>
-                                  {mName}
+                                  {selected ? `✓ ${mName}` : mName}
                                 </Text>
                               </Pressable>
                             );
@@ -4260,22 +4295,25 @@ export default function App() {
                       style={[styles.input, { flex: 1 }]}
                       value={newAdminMinistry}
                       onChangeText={setNewAdminMinistry}
-                      placeholder="Bağlı olduğu bakanlık (opsiyonel)"
+                      placeholder="Bağlı olduğu bakanlıklar (virgülle ayırın)"
                       placeholderTextColor="#94a3b8"
                     />
                   </View>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                    {['Teknoloji Bakanlığı', 'Dışişleri Bakanlığı'].map((mName) => (
-                      <Pressable
-                        key={mName}
-                        onPress={() => setNewAdminMinistry(mName)}
-                        style={[styles.chip, newAdminMinistry.trim() === mName && styles.chipActive]}
-                      >
-                        <Text style={[styles.chipText, newAdminMinistry.trim() === mName && styles.chipTextActive]}>
-                          {mName}
-                        </Text>
-                      </Pressable>
-                    ))}
+                    {MINISTRY_PRESETS.map((mName) => {
+                      const selected = hasMinistry(newAdminMinistry, mName);
+                      return (
+                        <Pressable
+                          key={mName}
+                          onPress={() => setNewAdminMinistry((prev) => toggleMinistry(prev, mName))}
+                          style={[styles.chip, selected && styles.chipActive]}
+                        >
+                          <Text style={[styles.chipText, selected && styles.chipTextActive]}>
+                            {selected ? `✓ ${mName}` : mName}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
                   </View>
                   <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
                     <TextInput
@@ -4295,13 +4333,14 @@ export default function App() {
                       editAdminMinistries[a.id] !== undefined
                         ? editAdminMinistries[a.id]
                         : a.ministry || '';
+                    const assignedList = parseMinistries(a.ministry);
                     return (
                     <View key={a.id} style={styles.listItemCol}>
                       <View>
                         <Text style={styles.listItemTitle}>{a.displayName}</Text>
                         <Text style={styles.listItemSub}>
                           {a.ackn ? `${a.ackn} • ` : ''}{a.roleTitle}
-                          {a.ministry ? ` • ${a.ministry}` : ''}
+                          {assignedList.length > 0 ? ` • ${assignedList.join(', ')}` : ''}
                         </Text>
                       </View>
                       <View style={{ gap: 6, marginTop: 8 }}>
@@ -4312,29 +4351,35 @@ export default function App() {
                             onChangeText={(val) =>
                               setEditAdminMinistries((prev) => ({ ...prev, [a.id]: val }))
                             }
-                            placeholder="Bağlı olduğu bakanlık (örn. Teknoloji Bakanlığı)"
+                            placeholder="Bağlı olduğu bakanlıklar (virgülle ayırın)"
                             placeholderTextColor="#94a3b8"
                           />
                           <Pressable
                             onPress={() => handleUpdateAdminMinistry(a)}
                             style={[styles.smallBtn, { backgroundColor: '#1D4ED8', justifyContent: 'center' }]}
                           >
-                            <Text style={styles.smallBtnText}>Bakanlığı Kaydet</Text>
+                            <Text style={styles.smallBtnText}>Kaydet</Text>
                           </Pressable>
                         </View>
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                          {['Teknoloji Bakanlığı', 'Dışişleri Bakanlığı'].map((mName) => {
-                            const selected = draftMinistry.trim() === mName;
+                          {MINISTRY_PRESETS.map((mName) => {
+                            const selected = hasMinistry(draftMinistry, mName);
                             return (
                               <Pressable
                                 key={mName}
                                 onPress={() =>
-                                  setEditAdminMinistries((prev) => ({ ...prev, [a.id]: mName }))
+                                  setEditAdminMinistries((prev) => ({
+                                    ...prev,
+                                    [a.id]: toggleMinistry(
+                                      prev[a.id] !== undefined ? prev[a.id] : a.ministry || '',
+                                      mName
+                                    ),
+                                  }))
                                 }
                                 style={[styles.chip, selected && styles.chipActive]}
                               >
                                 <Text style={[styles.chipText, selected && styles.chipTextActive]}>
-                                  {mName}
+                                  {selected ? `✓ ${mName}` : mName}
                                 </Text>
                               </Pressable>
                             );
@@ -4346,7 +4391,7 @@ export default function App() {
                               }
                               style={[styles.chip, { borderColor: '#fecaca', backgroundColor: '#fef2f2' }]}
                             >
-                              <Text style={[styles.chipText, { color: '#991b1b' }]}>Kaldır</Text>
+                              <Text style={[styles.chipText, { color: '#991b1b' }]}>Tümünü Kaldır</Text>
                             </Pressable>
                           )}
                         </View>
@@ -4680,18 +4725,17 @@ export default function App() {
 
             {/* Bakanlığımın Hizmetleri Tab */}
             {adminTab === 'ministry' && (() => {
-              const ministryName = (currentUser.ministry || '').trim();
-              const normalizedMinistry = ministryName.toLocaleLowerCase('tr-TR');
-              const isTechAdmin = normalizedMinistry === 'teknoloji bakanlığı';
-              const isForeignAdmin =
-                normalizedMinistry === 'dışişleri bakanlığı' ||
-                normalizedMinistry === 'disisleri bakanligi' ||
-                normalizedMinistry === 'dışişleri';
+              const ministryList = parseMinistries(currentUser.ministry);
+              const normalizedList = ministryList.map((m) => m.toLocaleLowerCase('tr-TR'));
+              const isTechAdmin = normalizedList.some((m) => m === 'teknoloji bakanlığı');
+              const isForeignAdmin = normalizedList.some(
+                (m) => m === 'dışişleri bakanlığı' || m === 'disisleri bakanligi' || m === 'dışişleri'
+              );
               return (
                 <View style={{ gap: 16 }}>
                   <View style={styles.noteBox}>
                     <Text style={{ fontSize: 13, lineHeight: 19, color: '#1E3A8A' }}>
-                      Bağlı Olduğunuz Bakanlık: {ministryName || 'Atanmamış'}.{' '}
+                      Bağlı Olduğunuz Bakanlıklar: {ministryList.length > 0 ? ministryList.join(', ') : 'Atanmamış'}.{' '}
                       {isTechAdmin
                         ? 'Site Geri Bildirimi kayıtlarını görüntüleyebilir, yanıt/yorum ekleyebilir ve durumlarını güncelleyebilirsiniz.'
                         : isForeignAdmin
