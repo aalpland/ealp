@@ -46,6 +46,7 @@ import {
   dbSubmitRenewal,
   dbSubmitSiteFeedback,
   dbTestConnection,
+  dbUpdateAdminMinistry,
   dbUpdateAdminPassword,
   dbUpdateCitizenshipStage,
   dbUpdateSiteFeedback,
@@ -368,6 +369,7 @@ export default function App() {
   const [newAdminPass, setNewAdminPass] = useState('');
   const [promoteCitizenRoles, setPromoteCitizenRoles] = useState<Record<string, string>>({});
   const [promoteCitizenMinistries, setPromoteCitizenMinistries] = useState<Record<string, string>>({});
+  const [editAdminMinistries, setEditAdminMinistries] = useState<Record<string, string>>({});
   const [editCitizenExpiries, setEditCitizenExpiries] = useState<Record<string, string>>({});
   const [chatDraft, setChatDraft] = useState('');
   const [chatSending, setChatSending] = useState(false);
@@ -1780,6 +1782,40 @@ export default function App() {
     });
     dbPromoteCitizenToAdmin(citizen.ackn, acc, currentUser.displayName).catch((e: any) => showToast(`Supabase hatası: ${e?.message || e}`, 'error'));
     showToast(`${citizen.fullName} yetkili yapıldı (${role}${ministry ? ` • ${ministry}` : ''}).`, 'success');
+  }
+
+  function handleUpdateAdminMinistry(admin: AdminAccount) {
+    if (!currentUser) return;
+    const raw =
+      editAdminMinistries[admin.id] !== undefined
+        ? editAdminMinistries[admin.id]
+        : admin.ministry || '';
+    const nextMinistry = raw.trim();
+    setState((prev) => ({
+      ...prev,
+      admins: prev.admins.map((a) =>
+        a.id === admin.id ? { ...a, ministry: nextMinistry } : a
+      ),
+      auditLog: appendAudit(
+        prev,
+        currentUser.displayName,
+        nextMinistry
+          ? `${admin.displayName} yetkilisi "${nextMinistry}" bakanlığına atandı.`
+          : `${admin.displayName} yetkilisinin bakanlık ataması kaldırıldı.`
+      ),
+    }));
+    if (currentUser.id === admin.id) {
+      setCurrentUser((prev) => (prev ? { ...prev, ministry: nextMinistry } : prev));
+    }
+    dbUpdateAdminMinistry(admin.id, nextMinistry, currentUser.displayName, admin.displayName).catch(
+      (e: any) => showToast(`Supabase hatası: ${e?.message || e}`, 'error')
+    );
+    showToast(
+      nextMinistry
+        ? `${admin.displayName} → ${nextMinistry} olarak güncellendi.`
+        : `${admin.displayName} bakanlık ataması kaldırıldı.`,
+      'success'
+    );
   }
 
   // Admin-Only Test Lab Handlers
@@ -3824,6 +3860,24 @@ export default function App() {
                             <Text style={styles.smallBtnText}>Yetkili Yap</Text>
                           </Pressable>
                         </View>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                          {['Teknoloji Bakanlığı', 'Dışişleri Bakanlığı'].map((mName) => {
+                            const selected = (promoteCitizenMinistries[c.ackn] || '').trim() === mName;
+                            return (
+                              <Pressable
+                                key={mName}
+                                onPress={() =>
+                                  setPromoteCitizenMinistries((prev) => ({ ...prev, [c.ackn]: mName }))
+                                }
+                                style={[styles.chip, selected && styles.chipActive]}
+                              >
+                                <Text style={[styles.chipText, selected && styles.chipTextActive]}>
+                                  {mName}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
                         <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }, { marginTop: 8 }]}>
                           <TextInput
                             style={[styles.input, { flex: 1 }]}
@@ -4211,14 +4265,17 @@ export default function App() {
                     />
                   </View>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                    <Pressable
-                      onPress={() => setNewAdminMinistry('Teknoloji Bakanlığı')}
-                      style={[styles.chip, newAdminMinistry.trim() === 'Teknoloji Bakanlığı' && styles.chipActive]}
-                    >
-                      <Text style={[styles.chipText, newAdminMinistry.trim() === 'Teknoloji Bakanlığı' && styles.chipTextActive]}>
-                        Teknoloji Bakanlığı
-                      </Text>
-                    </Pressable>
+                    {['Teknoloji Bakanlığı', 'Dışişleri Bakanlığı'].map((mName) => (
+                      <Pressable
+                        key={mName}
+                        onPress={() => setNewAdminMinistry(mName)}
+                        style={[styles.chip, newAdminMinistry.trim() === mName && styles.chipActive]}
+                      >
+                        <Text style={[styles.chipText, newAdminMinistry.trim() === mName && styles.chipTextActive]}>
+                          {mName}
+                        </Text>
+                      </Pressable>
+                    ))}
                   </View>
                   <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
                     <TextInput
@@ -4233,7 +4290,12 @@ export default function App() {
                       <Text style={styles.primaryBtnText}>Hesap Ekle</Text>
                     </Pressable>
                   </View>
-                  {state.admins.map((a) => (
+                  {state.admins.map((a) => {
+                    const draftMinistry =
+                      editAdminMinistries[a.id] !== undefined
+                        ? editAdminMinistries[a.id]
+                        : a.ministry || '';
+                    return (
                     <View key={a.id} style={styles.listItemCol}>
                       <View>
                         <Text style={styles.listItemTitle}>{a.displayName}</Text>
@@ -4241,6 +4303,53 @@ export default function App() {
                           {a.ackn ? `${a.ackn} • ` : ''}{a.roleTitle}
                           {a.ministry ? ` • ${a.ministry}` : ''}
                         </Text>
+                      </View>
+                      <View style={{ gap: 6, marginTop: 8 }}>
+                        <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                          <TextInput
+                            style={[styles.input, { flex: 1 }]}
+                            value={draftMinistry}
+                            onChangeText={(val) =>
+                              setEditAdminMinistries((prev) => ({ ...prev, [a.id]: val }))
+                            }
+                            placeholder="Bağlı olduğu bakanlık (örn. Teknoloji Bakanlığı)"
+                            placeholderTextColor="#94a3b8"
+                          />
+                          <Pressable
+                            onPress={() => handleUpdateAdminMinistry(a)}
+                            style={[styles.smallBtn, { backgroundColor: '#1D4ED8', justifyContent: 'center' }]}
+                          >
+                            <Text style={styles.smallBtnText}>Bakanlığı Kaydet</Text>
+                          </Pressable>
+                        </View>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                          {['Teknoloji Bakanlığı', 'Dışişleri Bakanlığı'].map((mName) => {
+                            const selected = draftMinistry.trim() === mName;
+                            return (
+                              <Pressable
+                                key={mName}
+                                onPress={() =>
+                                  setEditAdminMinistries((prev) => ({ ...prev, [a.id]: mName }))
+                                }
+                                style={[styles.chip, selected && styles.chipActive]}
+                              >
+                                <Text style={[styles.chipText, selected && styles.chipTextActive]}>
+                                  {mName}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                          {Boolean(draftMinistry.trim()) && (
+                            <Pressable
+                              onPress={() =>
+                                setEditAdminMinistries((prev) => ({ ...prev, [a.id]: '' }))
+                              }
+                              style={[styles.chip, { borderColor: '#fecaca', backgroundColor: '#fef2f2' }]}
+                            >
+                              <Text style={[styles.chipText, { color: '#991b1b' }]}>Kaldır</Text>
+                            </Pressable>
+                          )}
+                        </View>
                       </View>
                       {state.admins.length > 1 && (
                         <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }, { marginTop: 6 }]}>
@@ -4273,7 +4382,8 @@ export default function App() {
                         </View>
                       )}
                     </View>
-                  ))}
+                    );
+                  })}
                   <Pressable
                     onPress={handleDeleteAllAdmins}
                     style={[styles.primaryBtn, { backgroundColor: '#b91c1c', marginTop: 6 }]}

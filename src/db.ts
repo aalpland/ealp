@@ -416,6 +416,20 @@ export async function dbPromoteCitizenToAdmin(
   await logAudit(actor, `${admin.displayName} (${citizenAckn}) "${admin.roleTitle}" rolüyle yetkili yapıldı.`);
 }
 
+export async function dbUpdateAdminMinistry(adminId: string, ministry: string, actor: string, displayName: string): Promise<void> {
+  const { error } = await client()
+    .from('admins')
+    .update({ ministry: ministry.trim() })
+    .eq('id', adminId);
+  if (error) throw error;
+  await logAudit(
+    actor,
+    ministry.trim()
+      ? `${displayName} yetkilisi "${ministry.trim()}" bakanlığına atandı.`
+      : `${displayName} yetkilisinin bakanlık ataması kaldırıldı.`
+  );
+}
+
 export async function dbSaveSettings(settings: CountrySettings, actor: string): Promise<void> {
   const { error } = await client()
     .from('country_settings')
