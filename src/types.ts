@@ -1,5 +1,5 @@
-export type AppView = 'home' | 'citizenship' | 'renewal' | 'track' | 'admin';
-export type AdminTab = 'overview' | 'citizenship' | 'renewals' | 'registry' | 'chat' | 'settings' | 'test';
+export type AppView = 'home' | 'citizenship' | 'renewal' | 'track' | 'admin' | 'tech_ministry';
+export type AdminTab = 'overview' | 'citizenship' | 'renewals' | 'registry' | 'ministry' | 'chat' | 'settings' | 'test';
 export type RequestStatus = 'pending' | 'approved' | 'rejected';
 
 export interface CountrySettings {
@@ -27,6 +27,7 @@ export interface AdminAccount {
   password: string;
   displayName: string;
   roleTitle: string;
+  ministry?: string;
   isSuperAdmin: boolean;
 }
 
@@ -111,6 +112,18 @@ export interface AppNotification {
   createdAt: string;
 }
 
+export interface SiteFeedback {
+  ref: string;
+  senderAckn: string;
+  senderName: string;
+  subject: string;
+  message: string;
+  status: RequestStatus;
+  adminComment: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AppState {
   settings: CountrySettings;
   regions: Region[];
@@ -121,4 +134,5 @@ export interface AppState {
   decrees: Decree[];
   auditLog: AuditEntry[];
   adminMessages: AdminMessage[];
+  siteFeedbacks: SiteFeedback[];
 }

@@ -43,6 +43,7 @@ CREATE TABLE public.admins (
   ackn TEXT UNIQUE CHECK (ackn ~ '^[[:alpha:]]+\|[0-9]+$'),
   display_name TEXT NOT NULL,
   role_title TEXT NOT NULL DEFAULT 'Yetkili',
+  ministry TEXT NOT NULL DEFAULT '',
   password TEXT NOT NULL,
   is_super_admin BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -160,3 +161,22 @@ ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "notifications_all" ON public.notifications;
 CREATE POLICY "notifications_all" ON public.notifications FOR ALL TO anon, authenticated USING (TRUE) WITH CHECK (TRUE);
+
+CREATE TABLE IF NOT EXISTS public.site_feedback (
+  ref TEXT PRIMARY KEY,
+  sender_ackn TEXT NOT NULL DEFAULT '',
+  sender_name TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  message TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  admin_comment TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.site_feedback TO anon, authenticated;
+
+ALTER TABLE public.site_feedback ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "site_feedback_all" ON public.site_feedback;
+CREATE POLICY "site_feedback_all" ON public.site_feedback FOR ALL TO anon, authenticated USING (TRUE) WITH CHECK (TRUE);

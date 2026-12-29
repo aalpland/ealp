@@ -44,9 +44,11 @@ import {
   dbSetCitizenPassword,
   dbSubmitCitizenship,
   dbSubmitRenewal,
+  dbSubmitSiteFeedback,
   dbTestConnection,
   dbUpdateAdminPassword,
   dbUpdateCitizenshipStage,
+  dbUpdateSiteFeedback,
   dbDeleteAdminMessage,
   dbLoadAdminMessages,
   dbLoadNotifications,
@@ -66,6 +68,7 @@ import {
   CitizenshipApp,
   RenewalRequest,
   RequestStatus,
+  SiteFeedback,
 } from './src/types';
 import {
   addYearsISO,
@@ -220,10 +223,11 @@ export default function App() {
   const [trackInput, setTrackInput] = useState('');
   const [portalSearch, setPortalSearch] = useState('');
   const [trackResult, setTrackResult] = useState<{
-    kind: 'citizenship' | 'renewal' | 'citizen' | 'none';
+    kind: 'citizenship' | 'renewal' | 'citizen' | 'feedback' | 'none';
     cz?: CitizenshipApp;
     rn?: RenewalRequest;
     ct?: Citizen;
+    fb?: SiteFeedback;
     query?: string;
   } | null>(null);
 
@@ -232,10 +236,17 @@ export default function App() {
   const [setupAckn, setSetupAckn] = useState('');
   const [setupSerial, setSetupSerial] = useState('');
   const [setupRole, setSetupRole] = useState('');
+  const [setupMinistry, setSetupMinistry] = useState('');
   const [setupPassword, setSetupPassword] = useState('');
   const [loginId, setLoginId] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
+
+  // Teknoloji Bakanligi / Site Geri Bildirimi
+  const [citizenSearch, setCitizenSearch] = useState('');
+  const [fbSubject, setFbSubject] = useState('');
+  const [fbMessage, setFbMessage] = useState('');
+  const [fbCommentDrafts, setFbCommentDrafts] = useState<Record<string, string>>({});
 
   // Admin Filters & Search
   const [czFilter, setCzFilter] = useState<'all' | RequestStatus>('all');
@@ -272,7 +283,7 @@ export default function App() {
   const [testDbHealth, setTestDbHealth] = useState<{ ok: boolean; latencyMs: number; errorCode?: string; appVersion?: string; checkedAt: string } | null>(null);
   const [testIdInput, setTestIdInput] = useState('');
   const [testNotifTarget, setTestNotifTarget] = useState('');
-  const [testNotifTitle, setTestNotifTitle] = useState('EAlp Test Bildirimi');
+  const [testNotifTitle, setTestNotifTitle] = useState('Alpland Test Bildirimi');
   const [testNotifBody, setTestNotifBody] = useState('Yetkili test laboratuvarından gönderilen doğrulama bildirimi.');
   const [testRememberInfo, setTestRememberInfo] = useState<string | null>(null);
   const [testVerCurrent, setTestVerCurrent] = useState(APP_VERSION);
@@ -284,8 +295,10 @@ export default function App() {
   const [newAdminAckn, setNewAdminAckn] = useState('');
   const [newAdminSerial, setNewAdminSerial] = useState('');
   const [newAdminRole, setNewAdminRole] = useState('');
+  const [newAdminMinistry, setNewAdminMinistry] = useState('');
   const [newAdminPass, setNewAdminPass] = useState('');
   const [promoteCitizenRoles, setPromoteCitizenRoles] = useState<Record<string, string>>({});
+  const [promoteCitizenMinistries, setPromoteCitizenMinistries] = useState<Record<string, string>>({});
   const [editCitizenExpiries, setEditCitizenExpiries] = useState<Record<string, string>>({});
   const [chatDraft, setChatDraft] = useState('');
   const [chatSending, setChatSending] = useState(false);
@@ -702,7 +715,121 @@ export default function App() {
       return;
     }
 
+    const fb = state.siteFeedbacks.find((f) => f.ref.toUpperCase() === q);
+    if (fb) {
+      setTrackResult({ kind: 'feedback', fb, query: q });
+      const keys = currentUser || currentCitizen ? [fb.ref, fb.senderAckn || ''] : [fb.ref];
+      dbLoadNotifications(keys).then(setTrackNotifications).catch(() => {});
+      return;
+    }
+
     setTrackResult({ kind: 'none', query: q });
+  }
+
+  function handleSubmitSiteFeedback() {
+    if (!currentUser && !currentCitizen) {
+      showToast('Geri bildirim göndermek için lütfen önce giriş yapın.', 'error');
+      return;
+    }
+    const subject = fbSubject.trim();
+    const message = fbMessage.trim();
+    if (!subject || !message) {
+      showToast('Lütfen konu ve geri bildirim mesajı girin.', 'error');
+      return;
+    }
+    const ref = generateRef('GBD');
+    const now = nowStamp();
+    const fb: SiteFeedback = {
+      ref,
+      senderAckn: currentCitizen?.ackn || currentUser?.ackn || '',
+      senderName: currentCitizen?.fullName || currentUser?.displayName || 'Vatandaş',
+      subject,
+      message,
+      status: 'pending',
+      adminComment: '',
+      createdAt: now,
+      updatedAt: now,
+    };
+    setState((prev) => ({
+      ...prev,
+      siteFeedbacks: [fb, ...prev.siteFeedbacks],
+      auditLog: appendAudit(prev, fb.senderName, `${ref} site geri bildirimi oluşturuldu (Teknoloji Bakanlığı).`),
+    }));
+    setFbSubject('');
+    setFbMessage('');
+    dbSubmitSiteFeedback(fb).catch((e: any) =>
+      showToast(`Supabase kayıt hatası: ${e?.message || e}`, 'error')
+    );
+    dbCreateNotification(
+      ref,
+      'Site Geri Bildirimi Alındı',
+      `${ref} takip kodlu "${subject}" geri bildiriminiz Teknoloji Bakanlığı'na iletildi.`
+    ).catch(() => {});
+    if (fb.senderAckn) {
+      dbCreateNotification(
+        fb.senderAckn,
+        'Site Geri Bildirimi Alındı',
+        `${ref} takip kodlu geri bildiriminiz Teknoloji Bakanlığı'na iletildi.`
+      ).catch(() => {});
+    }
+    setModalContent({
+      title: 'Site Geri Bildirimi Alındı',
+      body: (
+        <View style={{ gap: 10, alignItems: 'center' }}>
+          <Text style={[styles.bodyText, { textAlign: 'center' }]}>
+            Geri bildiriminiz <Text style={styles.bold}>Teknoloji Bakanlığı</Text>'na iletildi. Takip koduyla durumunu ve yetkili yorumunu sorgulayabilirsiniz.
+          </Text>
+          <View style={styles.refBox}>
+            <Text style={styles.refBoxLabel}>GERİ BİLDİRİM TAKİP KODUNUZ</Text>
+            <Text style={styles.refBoxCode}>{ref}</Text>
+          </View>
+        </View>
+      ),
+    });
+    showToast(`Geri bildirim alındı: ${ref}`, 'success');
+  }
+
+  function handleUpdateSiteFeedback(fb: SiteFeedback, nextStatus: RequestStatus) {
+    if (!currentUser) return;
+    const isTech = (currentUser.ministry || '').trim().toLocaleLowerCase('tr-TR') === 'teknoloji bakanlığı';
+    if (!isTech) {
+      showToast('Bu işlemi yalnızca Teknoloji Bakanlığı yetkilileri yapabilir.', 'error');
+      return;
+    }
+    const comment = (fbCommentDrafts[fb.ref] ?? fb.adminComment).trim();
+    const now = nowStamp();
+    setState((prev) => ({
+      ...prev,
+      siteFeedbacks: prev.siteFeedbacks.map((item) =>
+        item.ref === fb.ref
+          ? { ...item, status: nextStatus, adminComment: comment, updatedAt: now }
+          : item
+      ),
+      auditLog: appendAudit(
+        prev,
+        currentUser.displayName,
+        `${fb.ref} geri bildirimi güncellendi (${nextStatus}).`
+      ),
+    }));
+    dbUpdateSiteFeedback(fb.ref, nextStatus, comment, currentUser.displayName).catch((e: any) =>
+      showToast(`Supabase güncelleme hatası: ${e?.message || e}`, 'error')
+    );
+    const statusLabel =
+      nextStatus === 'approved' ? 'Onaylandı / Çözüldü' : nextStatus === 'rejected' ? 'Reddedildi' : 'Beklemede';
+    const notePart = comment ? ` Yorum: ${comment}` : '';
+    dbCreateNotification(
+      fb.ref,
+      'Geri Bildirim Güncellendi',
+      `${fb.ref} geri bildiriminizin durumu: ${statusLabel}.${notePart}`
+    ).catch(() => {});
+    if (fb.senderAckn) {
+      dbCreateNotification(
+        fb.senderAckn,
+        'Geri Bildirim Güncellendi',
+        `${fb.ref} geri bildiriminizin durumu: ${statusLabel}.${notePart}`
+      ).catch(() => {});
+    }
+    showToast(`${fb.ref} güncellendi (${statusLabel}).`, 'success');
   }
 
   // First-time Admin Setup (linked to an existing citizenship application via tracking code)
@@ -741,6 +868,7 @@ export default function App() {
       password: setupPassword,
       displayName: app.fullName,
       roleTitle: setupRole.trim(),
+      ministry: setupMinistry.trim(),
       isSuperAdmin: true,
     };
     const citizen: Citizen = existingCitizen || {
@@ -788,11 +916,12 @@ export default function App() {
     setSetupAckn('');
     setSetupSerial('');
     setSetupRole('');
+    setSetupMinistry('');
     setSetupPassword('');
     showToast('Başvuru onaylandı; yetkili hesap ve vatandaşlık kaydı oluşturuldu.', 'success');
   }
 
-  // Unified e-Alp Girişi (yetkili ise Ülke Yönetim Panelini, vatandaş ise Vatandaş Hesabını açar)
+  // Unified Alpland Girişi (yetkili ise Ülke Yönetim Panelini, vatandaş ise Vatandaş Hesabını açar)
   function handleEAlpLogin() {
     const idInput = loginId.trim();
     const passInput = loginPassword;
@@ -1493,6 +1622,7 @@ export default function App() {
       password: newAdminPass,
       displayName: newAdminName.trim(),
       roleTitle: newAdminRole.trim() || 'Yetkili',
+      ministry: newAdminMinistry.trim(),
       isSuperAdmin: false,
     };
     const citizen: Citizen | undefined = existingCitizen
@@ -1517,21 +1647,27 @@ export default function App() {
       ...prev,
       admins: [...prev.admins, acc],
       citizens: citizen ? [citizen, ...prev.citizens] : prev.citizens,
-      auditLog: appendAudit(prev, currentUser.displayName, `Yeni yetkili hesap eklendi: ${acc.displayName} (${acc.ackn})`),
+      auditLog: appendAudit(
+        prev,
+        currentUser.displayName,
+        `Yeni yetkili hesap eklendi: ${acc.displayName} (${acc.ackn})${acc.ministry ? ` • ${acc.ministry}` : ''}`
+      ),
     }));
     setNewAdminName('');
     setNewAdminAckn('');
     setNewAdminSerial('');
     setNewAdminRole('');
+    setNewAdminMinistry('');
     setNewAdminPass('');
     dbCreateAdmin(acc, currentUser.displayName, citizen).catch((e: any) => showToast(`Supabase kayıt hatası: ${e?.message || e}`, 'error'));
     showToast(`Yetkili ve vatandaşlık kaydı eklendi: ${acc.displayName}`, 'success');
   }
 
-  // Promote Citizen to Admin with Role
+  // Promote Citizen to Admin with Role & Ministry
   function handlePromoteCitizenToAdmin(citizen: Citizen) {
     if (!currentUser) return;
     const role = (promoteCitizenRoles[citizen.ackn] || '').trim();
+    const ministry = (promoteCitizenMinistries[citizen.ackn] || '').trim();
     if (!role) {
       showToast('Lütfen yetkili yapılacak vatandaş için bir rol / görev unvanı girin.', 'error');
       return;
@@ -1550,6 +1686,7 @@ export default function App() {
       ackn: citizen.ackn,
       displayName: citizen.fullName,
       roleTitle: role,
+      ministry,
       password: citizenPass,
       isSuperAdmin: false,
     };
@@ -1559,7 +1696,7 @@ export default function App() {
       auditLog: appendAudit(
         prev,
         currentUser.displayName,
-        `${citizen.fullName} (${citizen.ackn}) "${role}" rolüyle yetkili yapıldı.`
+        `${citizen.fullName} (${citizen.ackn}) "${role}"${ministry ? ` (${ministry})` : ''} rolüyle yetkili yapıldı.`
       ),
     }));
     setPromoteCitizenRoles((prev) => {
@@ -1567,8 +1704,13 @@ export default function App() {
       delete next[citizen.ackn];
       return next;
     });
+    setPromoteCitizenMinistries((prev) => {
+      const next = { ...prev };
+      delete next[citizen.ackn];
+      return next;
+    });
     dbPromoteCitizenToAdmin(citizen.ackn, acc, currentUser.displayName).catch((e: any) => showToast(`Supabase hatası: ${e?.message || e}`, 'error'));
-    showToast(`${citizen.fullName} yetkili yapıldı (${role}).`, 'success');
+    showToast(`${citizen.fullName} yetkili yapıldı (${role}${ministry ? ` • ${ministry}` : ''}).`, 'success');
   }
 
   // Admin-Only Test Lab Handlers
@@ -1733,7 +1875,7 @@ export default function App() {
       <SafeAreaView style={styles.loadingScreen}>
         <ActivityIndicator size="large" color="#1D4ED8" />
         <Text style={{ marginTop: 14, color: '#111827', fontWeight: '600', fontSize: 14 }}>
-          EAlp yükleniyor...
+          Alpland yükleniyor...
         </Text>
       </SafeAreaView>
     );
@@ -1762,7 +1904,7 @@ export default function App() {
               ? 'Yeni sürüm indiriliyor...'
               : updateStage === 'installing'
               ? 'Kurulum ekranı açılıyor...'
-              : 'Yeni bir EAlp sürümü mevcut. Güncelleme otomatik indirilip kuruluma hazırlanıyor.'}
+              : 'Yeni bir Alpland sürümü mevcut. Güncelleme otomatik indirilip kuruluma hazırlanıyor.'}
           </Text>
           <View
             style={{
@@ -1885,13 +2027,13 @@ export default function App() {
             onPress={() => setView('admin')}
             style={[styles.adminHeaderBtn, view === 'admin' && styles.adminHeaderBtnActive]}
           >
-            <Ionicons name="lock-closed" size={14} color="#0c2340" />
+            <Ionicons name="shield-checkmark" size={14} color="#0c2340" />
             <Text style={styles.adminHeaderBtnText}>
               {currentUser
                 ? 'Yönetim Paneli'
                 : currentCitizen
                 ? currentCitizen.fullName
-                : 'e-Alp Girişi'}
+                : 'Alpland Girişi'}
             </Text>
           </Pressable>
         </View>
@@ -1909,7 +2051,7 @@ export default function App() {
             ...(currentUser || currentCitizen
               ? [{ id: 'renewal', label: 'Kimlik Yenileme', icon: 'card-outline' }]
               : []),
-            { id: 'admin', label: 'e-Alp Girişi', icon: 'log-in-outline' },
+            { id: 'admin', label: 'Alpland Girişi', icon: 'log-in-outline' },
           ].map((item) => {
             const active = view === item.id;
             return (
@@ -2028,9 +2170,12 @@ export default function App() {
                   { id: 'citizenship' as AppView, label: 'Vatandaşlık Kaydı', desc: 'Yeni vatandaşlık başvurusu oluştur' },
                   { id: 'track' as AppView, label: 'Başvuru Sorgulama', desc: 'Takip koduyla başvuru durumunu gör' },
                   ...(currentUser || currentCitizen
-                    ? [{ id: 'renewal' as AppView, label: 'Kimlik Yenileme', desc: 'Yeni seri no ile kimlik yenileme talebi' }]
+                    ? [
+                        { id: 'renewal' as AppView, label: 'Kimlik Yenileme', desc: 'Yeni seri no ile kimlik yenileme talebi' },
+                        { id: 'tech_ministry' as AppView, label: 'Teknoloji Bakanlığı', desc: 'Site Geri Bildirimi ve bakanlık hizmetleri' },
+                      ]
                     : []),
-                  { id: 'admin' as AppView, label: 'e-Alp Girişi', desc: 'Vatandaş ve yetkili hesap girişi' },
+                  { id: 'admin' as AppView, label: 'Alpland Girişi', desc: 'Vatandaş ve yetkili hesap girişi' },
                 ].filter((s) => s.label.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q));
                 const decreeHits = state.decrees.filter(
                   (d) => d.title.toLowerCase().includes(q) || d.summary.toLowerCase().includes(q)
@@ -2138,7 +2283,7 @@ export default function App() {
                 <View style={[styles.serviceIcon, { backgroundColor: 'rgba(255,255,255,0.14)' }]}>
                   <Ionicons name="log-in" size={22} color="#fbbf24" />
                 </View>
-                <Text style={[styles.serviceTitle, { color: '#fff' }]}>e-Alp Girişi</Text>
+                <Text style={[styles.serviceTitle, { color: '#fff' }]}>Alpland Girişi</Text>
                 <Text style={[styles.serviceDesc, { color: '#cbd5e1' }]}>
                   Yetkili hesapla giriş yapıldığında Ülke Yönetim Paneli otomatik açılır.
                 </Text>
@@ -2198,12 +2343,9 @@ export default function App() {
                     <Ionicons name="logo-android" size={24} color="#166534" />
                   </View>
                   <View style={{ flex: 1, gap: 4 }}>
-                    <Text style={styles.cardTitle}>EAlp Android Uygulaması (v1.3.1)</Text>
+                    <Text style={styles.cardTitle}>Alpland Android Uygulaması (v{APP_VERSION})</Text>
                     <Text style={styles.listItemSub}>
                       Resmi Android APK dosyasını indirip cihazınıza doğrudan kurabilirsiniz.
-                    </Text>
-                    <Text style={styles.bodyTextSmall}>
-                      v1.3.1: Hesap ve takip kodu değişiklikleri için anlık bildirimler eklendi.
                     </Text>
                   </View>
                 </View>
@@ -2214,7 +2356,7 @@ export default function App() {
                   style={[styles.primaryBtn, { backgroundColor: '#166534' }]}
                 >
                   <Ionicons name="download-outline" size={16} color="#fff" />
-                  <Text style={styles.primaryBtnText}>APK İndir (v1.3.1)</Text>
+                  <Text style={styles.primaryBtnText}>APK İndir (v{APP_VERSION})</Text>
                 </Pressable>
               </View>
             )}
@@ -2490,6 +2632,30 @@ export default function App() {
               </View>
             )}
 
+            {trackResult?.kind === 'feedback' && trackResult.fb && (
+              <View style={[styles.card, { gap: 12 }]}>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.codeTitle}>{trackResult.fb.ref}</Text>
+                  {renderStatusBadge(trackResult.fb.status)}
+                </View>
+                <Text style={styles.listItemTitle}>{trackResult.fb.subject}</Text>
+                <Text style={styles.bodyText}>{trackResult.fb.message}</Text>
+                <Text style={styles.listItemSub}>
+                  Teknoloji Bakanlığı • Site Geri Bildirimi • {trackResult.fb.createdAt}
+                </Text>
+                <View style={[styles.listItemCol, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', gap: 4 }]}>
+                  <Text style={[styles.listItemTitle, { color: '#1E3A8A', fontSize: 13 }]}>
+                    Yetkili Yorumu
+                  </Text>
+                  <Text style={styles.bodyTextSmall}>
+                    {trackResult.fb.adminComment
+                      ? trackResult.fb.adminComment
+                      : 'Henüz yetkili yorumu eklenmedi.'}
+                  </Text>
+                </View>
+              </View>
+            )}
+
             {trackResult?.kind === 'citizenship' && trackResult.cz && (
               <View style={[styles.card, { gap: 12 }]}>
                 <View style={styles.rowBetween}>
@@ -2618,12 +2784,72 @@ export default function App() {
           </View>
         )}
 
-        {/* ==================== e-ALP GİRİŞİ / HESAP ==================== */}
+        {/* ==================== TEKNOLOJİ BAKANLIĞI ==================== */}
+        {view === 'tech_ministry' && (
+          <View style={{ gap: 16 }}>
+            <View style={[styles.card, { gap: 12 }]}>
+              <View style={styles.rowBetween}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.pageHeading}>Teknoloji Bakanlığı</Text>
+                  <Text style={styles.pageSub}>
+                    Bakanlık hizmetleri ve dijital geri bildirim işlemleri
+                  </Text>
+                </View>
+                <Pressable onPress={() => setView('home')} style={styles.secondaryBtn}>
+                  <Text style={styles.secondaryBtnText}>Ana Sayfa</Text>
+                </Pressable>
+              </View>
+              {!currentUser && !currentCitizen ? (
+                <View style={styles.noteBox}>
+                  <Text style={{ fontSize: 13, lineHeight: 19, color: '#1E3A8A' }}>
+                    Teknoloji Bakanlığı hizmetlerini kullanmak için lütfen önce Alpland Girişi yapın.
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.formStack}>
+                  <View style={styles.listItemCol}>
+                    <Text style={styles.listItemTitle}>Site Geri Bildirimi</Text>
+                    <Text style={styles.bodyTextSmall}>
+                      Öneri, hata bildirimi veya iyileştirme taleplerinizi buradan Teknoloji Bakanlığı'na iletebilirsiniz. Size verilen takip koduyla durumu ve yetkili yorumunu Başvuru Sorgulama bölümünden takip edebilirsiniz.
+                    </Text>
+                  </View>
+                  <View>
+                    <Text style={styles.label}>Konu *</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={fbSubject}
+                      onChangeText={setFbSubject}
+                      placeholder="Örn: Tasarım önerisi, giriş hatası"
+                      placeholderTextColor="#94a3b8"
+                    />
+                  </View>
+                  <View>
+                    <Text style={styles.label}>Geri Bildirim Mesajı *</Text>
+                    <TextInput
+                      style={[styles.input, { minHeight: 110, textAlignVertical: 'top' }]}
+                      value={fbMessage}
+                      onChangeText={setFbMessage}
+                      multiline
+                      placeholder="Detaylı geri bildiriminizi yazın..."
+                      placeholderTextColor="#94a3b8"
+                    />
+                  </View>
+                  <Pressable onPress={handleSubmitSiteFeedback} style={styles.primaryBtn}>
+                    <Ionicons name="paper-plane-outline" size={16} color="#fff" />
+                    <Text style={styles.primaryBtnText}>Geri Bildirimi Gönder</Text>
+                  </Pressable>
+                </View>
+              )}
+            </View>
+          </View>
+        )}
+
+        {/* ==================== ALPLAND GİRİŞİ / HESAP ==================== */}
         {view === 'admin' && currentCitizen && (!currentUser || adminViewAsCitizen) && (
           <View style={[styles.card, { gap: 14 }]}>
             <View style={styles.rowBetween}>
               <View>
-                <Text style={styles.pageHeading}>e-Alp Vatandaş Hesabı</Text>
+                <Text style={styles.pageHeading}>Alpland Vatandaş Hesabı</Text>
                 <Text style={styles.pageSub}>
                   {currentCitizen.fullName} • {currentCitizen.ackn}
                 </Text>
@@ -2651,6 +2877,40 @@ export default function App() {
                   <Text style={[styles.secondaryBtnText, { color: '#991b1b' }]}>Çıkış Yap</Text>
                 </Pressable>
               </View>
+            </View>
+            <View style={[styles.listItemCol, { gap: 8 }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="search-outline" size={18} color="#0c2340" />
+                <Text style={styles.listItemTitle}>Kurum ve Hizmet Ara</Text>
+              </View>
+              <TextInput
+                style={styles.input}
+                value={citizenSearch}
+                onChangeText={setCitizenSearch}
+                placeholder="Örn: Teknoloji Bakanlığı, Site Geri Bildirimi..."
+                placeholderTextColor="#94a3b8"
+              />
+              {(() => {
+                const q = citizenSearch.trim().toLocaleLowerCase('tr-TR');
+                if (!q) return null;
+                const techMatch =
+                  'teknoloji bakanlığı'.includes(q) ||
+                  'teknoloji'.includes(q) ||
+                  'bakanlık'.includes(q) ||
+                  'site geri bildirimi'.includes(q) ||
+                  'geri bildirim'.includes(q);
+                return techMatch ? (
+                  <Pressable
+                    onPress={() => setView('tech_ministry')}
+                    style={[styles.listItemCol, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', gap: 2 }]}
+                  >
+                    <Text style={[styles.listItemTitle, { color: '#1D4ED8' }]}>Teknoloji Bakanlığı</Text>
+                    <Text style={styles.bodyTextSmall}>Hizmetler: Site Geri Bildirimi</Text>
+                  </Pressable>
+                ) : (
+                  <Text style={styles.bodyTextSmall}>Eşleşen kurum veya hizmet bulunamadı.</Text>
+                );
+              })()}
             </View>
             <View style={styles.listItemCol}>
               <Text style={styles.listItemTitle}>Kayıtlı Kimlik Bilgileri</Text>
@@ -2813,6 +3073,26 @@ export default function App() {
                     placeholderTextColor="#94a3b8"
                   />
                 </View>
+                <View style={{ gap: 6 }}>
+                  <Text style={styles.label}>Bağlı Olduğu Bakanlık (opsiyonel)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={setupMinistry}
+                    onChangeText={setSetupMinistry}
+                    placeholder="Örn: Teknoloji Bakanlığı"
+                    placeholderTextColor="#94a3b8"
+                  />
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    <Pressable
+                      onPress={() => setSetupMinistry('Teknoloji Bakanlığı')}
+                      style={[styles.chip, setupMinistry.trim() === 'Teknoloji Bakanlığı' && styles.chipActive]}
+                    >
+                      <Text style={[styles.chipText, setupMinistry.trim() === 'Teknoloji Bakanlığı' && styles.chipTextActive]}>
+                        Teknoloji Bakanlığı
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
                 <View>
                   <Text style={styles.label}>Şifre * (en az 4 karakter)</Text>
                   <TextInput
@@ -2833,9 +3113,9 @@ export default function App() {
             ) : (
               <View style={styles.formStack}>
                 <View style={{ alignItems: 'center', marginBottom: 4 }}>
-                  <Ionicons name="lock-closed" size={36} color="#0c2340" />
+                  <Ionicons name="shield-checkmark" size={36} color="#0c2340" />
                   <Text style={[styles.pageHeading, { textAlign: 'center', marginTop: 8 }]}>
-                    e-Alp Girişi
+                    Alpland Girişi
                   </Text>
                   <Text style={[styles.pageSub, { textAlign: 'center' }]}>
                     Yetkili hesapla giriş yaptığınızda Ülke Yönetim Paneli otomatik açılır. Vatandaşlar kimlik numarasıyla girebilir.
@@ -2877,7 +3157,7 @@ export default function App() {
                 </Pressable>
                 <Pressable onPress={handleEAlpLogin} style={styles.primaryBtn}>
                   <Ionicons name="log-in" size={16} color="#fff" />
-                  <Text style={styles.primaryBtnText}>e-Alp Girişi Yap</Text>
+                  <Text style={styles.primaryBtnText}>Alpland Girişi Yap</Text>
                 </Pressable>
               </View>
             )}
@@ -2892,6 +3172,7 @@ export default function App() {
                 <Text style={styles.pageHeading}>Ülke Yönetimi</Text>
                 <Text style={styles.pageSub}>
                   {currentUser.displayName} • {currentUser.roleTitle}
+                  {currentUser.ministry ? ` • ${currentUser.ministry}` : ''}
                 </Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
@@ -2909,7 +3190,7 @@ export default function App() {
                   }}
                   style={[styles.secondaryBtn, { backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }]}
                 >
-                  <Text style={[styles.secondaryBtnText, { color: '#0c2340' }]}>Vatandaş e-Alp Panelim</Text>
+                  <Text style={[styles.secondaryBtnText, { color: '#0c2340' }]}>Vatandaş Alpland Panelim</Text>
                 </Pressable>
                 <Pressable
                   onPress={() =>
@@ -2956,6 +3237,7 @@ export default function App() {
                 { id: 'citizenship', label: `Vatandaşlık (${pendingCzCount})` },
                 { id: 'renewals', label: `Kimlik Yenileme (${pendingRnCount})` },
                 { id: 'registry', label: `Nüfus Kütüğü (${state.citizens.length})` },
+                { id: 'ministry', label: 'Bakanlığımın Hizmetleri' },
                 { id: 'chat', label: 'Yetkili Sohbet' },
                 { id: 'settings', label: 'Ülke Ayarları' },
                 { id: 'test', label: 'Test Lab' },
@@ -3314,6 +3596,15 @@ export default function App() {
                               setPromoteCitizenRoles((prev) => ({ ...prev, [c.ackn]: val }))
                             }
                             placeholder="Yetkili rolü / görev unvanı"
+                            placeholderTextColor="#94a3b8"
+                          />
+                          <TextInput
+                            style={[styles.input, { flex: 1 }]}
+                            value={promoteCitizenMinistries[c.ackn] || ''}
+                            onChangeText={(val) =>
+                              setPromoteCitizenMinistries((prev) => ({ ...prev, [c.ackn]: val }))
+                            }
+                            placeholder="Bakanlık (örn. Teknoloji Bakanlığı)"
                             placeholderTextColor="#94a3b8"
                           />
                           <Pressable
@@ -3703,6 +3994,25 @@ export default function App() {
                     />
                     <TextInput
                       style={[styles.input, { flex: 1 }]}
+                      value={newAdminMinistry}
+                      onChangeText={setNewAdminMinistry}
+                      placeholder="Bağlı olduğu bakanlık (opsiyonel)"
+                      placeholderTextColor="#94a3b8"
+                    />
+                  </View>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    <Pressable
+                      onPress={() => setNewAdminMinistry('Teknoloji Bakanlığı')}
+                      style={[styles.chip, newAdminMinistry.trim() === 'Teknoloji Bakanlığı' && styles.chipActive]}
+                    >
+                      <Text style={[styles.chipText, newAdminMinistry.trim() === 'Teknoloji Bakanlığı' && styles.chipTextActive]}>
+                        Teknoloji Bakanlığı
+                      </Text>
+                    </Pressable>
+                  </View>
+                  <View style={[styles.fieldRow, isWide && { flexDirection: 'row' }]}>
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
                       value={newAdminPass}
                       onChangeText={setNewAdminPass}
                       secureTextEntry
@@ -3719,6 +4029,7 @@ export default function App() {
                         <Text style={styles.listItemTitle}>{a.displayName}</Text>
                         <Text style={styles.listItemSub}>
                           {a.ackn ? `${a.ackn} • ` : ''}{a.roleTitle}
+                          {a.ministry ? ` • ${a.ministry}` : ''}
                         </Text>
                       </View>
                       {state.admins.length > 1 && (
@@ -4046,6 +4357,80 @@ export default function App() {
                 </View>
               </View>
             )}
+
+            {/* Bakanlığımın Hizmetleri Tab */}
+            {adminTab === 'ministry' && (() => {
+              const ministryName = (currentUser.ministry || '').trim();
+              const isTechAdmin = ministryName.toLocaleLowerCase('tr-TR') === 'teknoloji bakanlığı';
+              return (
+                <View style={{ gap: 16 }}>
+                  <View style={styles.noteBox}>
+                    <Text style={{ fontSize: 13, lineHeight: 19, color: '#1E3A8A' }}>
+                      Bağlı Olduğunuz Bakanlık: {ministryName || 'Atanmamış'}.{' '}
+                      {isTechAdmin
+                        ? 'Site Geri Bildirimi kayıtlarını görüntüleyebilir, yanıt/yorum ekleyebilir ve durumlarını güncelleyebilirsiniz.'
+                        : 'Site Geri Bildirimi kayıtları yalnızca Teknoloji Bakanlığı\'na bağlı yetkililere gösterilir.'}
+                    </Text>
+                  </View>
+
+                  {isTechAdmin && (
+                    <View style={[styles.card, { gap: 12 }]}>
+                      <Text style={styles.cardTitle}>
+                        Teknoloji Bakanlığı — Site Geri Bildirimi ({state.siteFeedbacks.length})
+                      </Text>
+                      {state.siteFeedbacks.length === 0 ? (
+                        <Text style={styles.emptyHint}>Henüz site geri bildirimi gönderilmemiş.</Text>
+                      ) : (
+                        state.siteFeedbacks.map((fb) => (
+                          <View key={fb.ref} style={[styles.listItemCol, { gap: 8 }]}>
+                            <View style={styles.rowBetween}>
+                              <Text style={styles.codeTag}>{fb.ref}</Text>
+                              {renderStatusBadge(fb.status)}
+                            </View>
+                            <Text style={styles.listItemTitle}>{fb.subject}</Text>
+                            <Text style={styles.bodyText}>{fb.message}</Text>
+                            <Text style={styles.listItemSub}>
+                              Gönderen: {fb.senderName}
+                              {fb.senderAckn ? ` (${fb.senderAckn})` : ''} • {fb.createdAt}
+                            </Text>
+                            <TextInput
+                              style={[styles.input, { minHeight: 68, textAlignVertical: 'top' }]}
+                              value={fbCommentDrafts[fb.ref] ?? fb.adminComment}
+                              onChangeText={(val) =>
+                                setFbCommentDrafts((prev) => ({ ...prev, [fb.ref]: val }))
+                              }
+                              multiline
+                              placeholder="Yetkili yorumu / yanıtınız..."
+                              placeholderTextColor="#94a3b8"
+                            />
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                              <Pressable
+                                onPress={() => handleUpdateSiteFeedback(fb, 'approved')}
+                                style={[styles.smallBtn, { backgroundColor: '#059669' }]}
+                              >
+                                <Text style={styles.smallBtnText}>Onayla / Yorumu Kaydet</Text>
+                              </Pressable>
+                              <Pressable
+                                onPress={() => handleUpdateSiteFeedback(fb, 'pending')}
+                                style={[styles.smallBtn, { backgroundColor: '#D97706' }]}
+                              >
+                                <Text style={styles.smallBtnText}>Beklemede</Text>
+                              </Pressable>
+                              <Pressable
+                                onPress={() => handleUpdateSiteFeedback(fb, 'rejected')}
+                                style={[styles.smallBtn, { backgroundColor: '#DC2626' }]}
+                              >
+                                <Text style={styles.smallBtnText}>Reddet</Text>
+                              </Pressable>
+                            </View>
+                          </View>
+                        ))
+                      )}
+                    </View>
+                  )}
+                </View>
+              );
+            })()}
           </View>
         )}
       </ScrollView>

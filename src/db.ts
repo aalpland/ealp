@@ -11,6 +11,8 @@ import {
   Decree,
   Region,
   RenewalRequest,
+  RequestStatus,
+  SiteFeedback,
 } from './types';
 import { addYearsISO, generateId, nowStamp, todayISO } from './utils';
 
@@ -153,8 +155,23 @@ function mapAdmin(row: any): AdminAccount {
     ackn: row.ackn || '',
     displayName: row.display_name,
     roleTitle: row.role_title || 'Yetkili',
+    ministry: row.ministry || '',
     password: row.password || '',
     isSuperAdmin: Boolean(row.is_super_admin),
+  };
+}
+
+function mapSiteFeedback(row: any): SiteFeedback {
+  return {
+    ref: row.ref,
+    senderAckn: row.sender_ackn || '',
+    senderName: row.sender_name || '',
+    subject: row.subject || '',
+    message: row.message || '',
+    status: (row.status || 'pending') as RequestStatus,
+    adminComment: row.admin_comment || '',
+    createdAt: row.created_at || '',
+    updatedAt: row.updated_at || '',
   };
 }
 
@@ -169,17 +186,23 @@ async function logAudit(actor: string, text: string): Promise<void> {
 
 export async function dbLoadAllData(): Promise<AppState> {
   const sb = client();
-  const [setRes, regRes, decRes, adRes, ctRes, czRes, rnRes, auRes, msgRes] = await Promise.all([
+  const [setRes, regRes, decRes, adResInitial, ctRes, czRes, rnRes, auRes, msgRes, fbRes] = await Promise.all([
     sb.from('country_settings').select('*').eq('id', 1).maybeSingle(),
     sb.from('regions').select('id, name, center').order('name'),
     sb.from('decrees').select('id, title, summary, date, author').order('created_at', { ascending: false }),
-    sb.from('admins').select('id, ackn, display_name, role_title, password, is_super_admin').order('created_at'),
+    sb.from('admins').select('id, ackn, display_name, role_title, ministry, password, is_super_admin').order('created_at'),
     sb.from('citizens').select('*').order('created_at', { ascending: false }),
     sb.from('citizenship_apps').select('*').order('created_at', { ascending: false }),
     sb.from('renewal_requests').select('*').order('created_at', { ascending: false }),
     sb.from('audit_log').select('id, actor, text, created_at').limit(50),
     sb.from('admin_messages').select('*').order('created_at', { ascending: true }).limit(200),
+    sb.from('site_feedback').select('*').order('created_at', { ascending: false }),
   ]);
+
+  let adRes: any = adResInitial;
+  if (adResInitial.error && adResInitial.error.code === '42703') {
+    adRes = await sb.from('admins').select('id, ackn, display_name, role_title, password, is_super_admin').order('created_at');
+  }
 
   if (setRes.error) throw setRes.error;
   if (regRes.error) throw regRes.error;
@@ -190,6 +213,7 @@ export async function dbLoadAllData(): Promise<AppState> {
   if (rnRes.error) throw rnRes.error;
   if (auRes.error) throw auRes.error;
   if (msgRes.error && !isMissingTableError(msgRes.error)) throw msgRes.error;
+  if (fbRes.error && !isMissingTableError(fbRes.error)) throw fbRes.error;
 
   const auditList: AuditEntry[] = (auRes.data || []).map((l: any) => ({
     id: l.id,
@@ -208,6 +232,7 @@ export async function dbLoadAllData(): Promise<AppState> {
     renewalRequests: (rnRes.data || []).map(mapRenewal),
     auditLog: auditList.reverse(),
     adminMessages: msgRes.error ? [] : (msgRes.data || []).map(mapAdminMessage),
+    siteFeedbacks: fbRes.error ? [] : (fbRes.data || []).map(mapSiteFeedback),
   };
 }
 
@@ -290,14 +315,26 @@ export async function dbCreateAdmin(
       .eq('ref', approveAppRef);
     if (appErr) throw appErr;
   }
-  const { error } = await sb.from('admins').insert({
+  let { error } = await sb.from('admins').insert({
     id: admin.id,
     ackn: admin.ackn || null,
     display_name: admin.displayName,
     role_title: admin.roleTitle,
+    ministry: admin.ministry || '',
     password: admin.password,
     is_super_admin: admin.isSuperAdmin,
   });
+  if (error && error.code === '42703') {
+    const fb = await sb.from('admins').insert({
+      id: admin.id,
+      ackn: admin.ackn || null,
+      display_name: admin.displayName,
+      role_title: admin.roleTitle,
+      password: admin.password,
+      is_super_admin: admin.isSuperAdmin,
+    });
+    error = fb.error;
+  }
   if (error) throw error;
   await logAudit(actor, `Yetkili hesap oluşturuldu: ${admin.displayName} (${admin.ackn || ''})`);
 }
@@ -354,14 +391,26 @@ export async function dbPromoteCitizenToAdmin(
   actor: string
 ): Promise<void> {
   const sb = client();
-  const { error: adErr } = await sb.from('admins').insert({
+  let { error: adErr } = await sb.from('admins').insert({
     id: admin.id,
     ackn: admin.ackn || null,
     display_name: admin.displayName,
     role_title: admin.roleTitle,
+    ministry: admin.ministry || '',
     password: admin.password,
     is_super_admin: admin.isSuperAdmin,
   });
+  if (adErr && adErr.code === '42703') {
+    const fb = await sb.from('admins').insert({
+      id: admin.id,
+      ackn: admin.ackn || null,
+      display_name: admin.displayName,
+      role_title: admin.roleTitle,
+      password: admin.password,
+      is_super_admin: admin.isSuperAdmin,
+    });
+    adErr = fb.error;
+  }
   if (adErr) throw adErr;
 
   await logAudit(actor, `${admin.displayName} (${citizenAckn}) "${admin.roleTitle}" rolüyle yetkili yapıldı.`);
@@ -707,5 +756,46 @@ export async function dbLoadNotifications(targetKeys: string[]): Promise<AppNoti
     message: row.message,
     createdAt: row.created_at,
   }));
+}
+
+export async function dbSubmitSiteFeedback(fb: SiteFeedback): Promise<void> {
+  const { error } = await client().from('site_feedback').insert({
+    ref: fb.ref,
+    sender_ackn: fb.senderAckn,
+    sender_name: fb.senderName,
+    subject: fb.subject,
+    message: fb.message,
+    status: fb.status,
+    admin_comment: fb.adminComment,
+    created_at: fb.createdAt,
+    updated_at: fb.updatedAt,
+  });
+  if (error) {
+    if (isMissingTableError(error)) return;
+    throw error;
+  }
+  await logAudit(fb.senderName || 'Vatandaş', `Yeni site geri bildirimi alındı: ${fb.ref}`);
+}
+
+export async function dbUpdateSiteFeedback(
+  ref: string,
+  status: RequestStatus,
+  adminComment: string,
+  actor: string
+): Promise<void> {
+  const now = nowStamp();
+  const { error } = await client()
+    .from('site_feedback')
+    .update({
+      status,
+      admin_comment: adminComment,
+      updated_at: now,
+    })
+    .eq('ref', ref);
+  if (error) {
+    if (isMissingTableError(error)) return;
+    throw error;
+  }
+  await logAudit(actor, `Site geri bildirimi güncellendi (${ref}): ${status}`);
 }
 
