@@ -1,4 +1,4 @@
-export type AppView = 'home' | 'citizenship' | 'renewal' | 'track' | 'admin' | 'tech_ministry';
+export type AppView = 'home' | 'citizenship' | 'renewal' | 'track' | 'admin' | 'tech_ministry' | 'foreign_ministry';
 export type AdminTab = 'overview' | 'citizenship' | 'renewals' | 'registry' | 'ministry' | 'chat' | 'settings' | 'test';
 export type RequestStatus = 'pending' | 'approved' | 'rejected';
 

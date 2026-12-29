@@ -2242,10 +2242,15 @@ export default function App() {
                     ? [
                         { id: 'renewal' as AppView, label: 'Kimlik Yenileme', desc: 'Yeni seri no ile kimlik yenileme talebi' },
                         { id: 'tech_ministry' as AppView, label: 'Teknoloji Bakanlığı', desc: 'Site Geri Bildirimi ve bakanlık hizmetleri' },
+                        { id: 'foreign_ministry' as AppView, label: 'Dışişleri Bakanlığı', desc: 'Dışişleri bakanlık hizmetleri' },
                       ]
                     : []),
                   { id: 'admin' as AppView, label: 'Alpland Girişi', desc: 'Vatandaş ve yetkili hesap girişi' },
-                ].filter((s) => s.label.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q));
+                ].filter((s) => {
+                  const hay = `${s.label} ${s.desc}`.toLocaleLowerCase('tr-TR');
+                  const needle = q.toLocaleLowerCase('tr-TR');
+                  return hay.includes(needle) || (s.id === 'foreign_ministry' && 'disisleri bakanligi'.includes(needle));
+                });
                 const decreeHits = state.decrees.filter(
                   (d) => d.title.toLowerCase().includes(q) || d.summary.toLowerCase().includes(q)
                 );
@@ -2255,24 +2260,43 @@ export default function App() {
                 const total = services.length + decreeHits.length + regionHits.length;
                 return (
                   <View style={{ gap: 8 }}>
-                    {services.map((s) => (
-                      <Pressable
-                        key={s.id}
-                        onPress={() => setView(s.id)}
-                        style={[
-                          styles.listItemCol,
-                          s.id === 'tech_ministry'
-                            ? { flexDirection: 'row', alignItems: 'center', gap: 10 }
-                            : { gap: 2 },
-                        ]}
-                      >
-                        {s.id === 'tech_ministry' && <TechMinistryLogo size={28} />}
-                        <View style={{ flex: s.id === 'tech_ministry' ? 1 : undefined, gap: 2 }}>
-                          <Text style={[styles.listItemTitle, { fontSize: 13 }]}>{s.label}</Text>
-                          <Text style={styles.bodyTextSmall}>{s.desc}</Text>
-                        </View>
-                      </Pressable>
-                    ))}
+                    {services.map((s) => {
+                      const isMinistry = s.id === 'tech_ministry' || s.id === 'foreign_ministry';
+                      return (
+                        <Pressable
+                          key={s.id}
+                          onPress={() => setView(s.id)}
+                          style={[
+                            styles.listItemCol,
+                            isMinistry
+                              ? { flexDirection: 'row', alignItems: 'center', gap: 10 }
+                              : { gap: 2 },
+                          ]}
+                        >
+                          {s.id === 'tech_ministry' && <TechMinistryLogo size={28} />}
+                          {s.id === 'foreign_ministry' && (
+                            <View
+                              style={{
+                                width: 28,
+                                height: 28,
+                                borderRadius: 14,
+                                backgroundColor: '#EFF6FF',
+                                borderWidth: 1,
+                                borderColor: '#BFDBFE',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <Ionicons name="globe-outline" size={16} color="#1D4ED8" />
+                            </View>
+                          )}
+                          <View style={{ flex: isMinistry ? 1 : undefined, gap: 2 }}>
+                            <Text style={[styles.listItemTitle, { fontSize: 13 }]}>{s.label}</Text>
+                            <Text style={styles.bodyTextSmall}>{s.desc}</Text>
+                          </View>
+                        </Pressable>
+                      );
+                    })}
                     {decreeHits.map((d) => (
                       <View key={d.id} style={[styles.listItemCol, { gap: 2 }]}>
                         <Text style={[styles.listItemTitle, { fontSize: 13 }]}>Kararname: {d.title}</Text>
@@ -2924,6 +2948,55 @@ export default function App() {
           </View>
         )}
 
+        {/* ==================== DIŞİŞLERİ BAKANLIĞI ==================== */}
+        {view === 'foreign_ministry' && (
+          <View style={{ gap: 16 }}>
+            <View style={[styles.card, { gap: 12 }]}>
+              <View style={styles.rowBetween}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                  <View
+                    style={{
+                      width: 44,
+                      height: 44,
+                      borderRadius: 22,
+                      backgroundColor: '#EFF6FF',
+                      borderWidth: 1,
+                      borderColor: '#BFDBFE',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Ionicons name="globe-outline" size={24} color="#1D4ED8" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.pageHeading}>Dışişleri Bakanlığı</Text>
+                    <Text style={styles.pageSub}>
+                      Dışişleri bakanlık hizmetleri ve duyuruları
+                    </Text>
+                  </View>
+                </View>
+                <Pressable onPress={() => setView('home')} style={styles.secondaryBtn}>
+                  <Text style={styles.secondaryBtnText}>Ana Sayfa</Text>
+                </Pressable>
+              </View>
+              {!currentUser && !currentCitizen ? (
+                <View style={styles.noteBox}>
+                  <Text style={{ fontSize: 13, lineHeight: 19, color: '#1E3A8A' }}>
+                    Dışişleri Bakanlığı hizmetlerini kullanmak için lütfen önce Alpland Girişi yapın.
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.listItemCol}>
+                  <Text style={styles.listItemTitle}>Bakanlık Hizmetleri</Text>
+                  <Text style={styles.bodyTextSmall}>
+                    Bu bakanlık için henüz aktif bir çevrimiçi hizmet tanımlanmadı.
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
+        )}
+
         {/* ==================== ALPLAND GİRİŞİ / HESAP ==================== */}
         {view === 'admin' && currentCitizen && (!currentUser || adminViewAsCitizen) && (
           <View style={[styles.card, { gap: 14 }]}>
@@ -2967,7 +3040,7 @@ export default function App() {
                 style={styles.input}
                 value={citizenSearch}
                 onChangeText={setCitizenSearch}
-                placeholder="Örn: Teknoloji Bakanlığı, Site Geri Bildirimi..."
+                placeholder="Örn: Teknoloji Bakanlığı, Dışişleri Bakanlığı..."
                 placeholderTextColor="#94a3b8"
               />
               {(() => {
@@ -2979,28 +3052,73 @@ export default function App() {
                   'bakanlık'.includes(q) ||
                   'site geri bildirimi'.includes(q) ||
                   'geri bildirim'.includes(q);
-                return techMatch ? (
-                  <Pressable
-                    onPress={() => setView('tech_ministry')}
-                    style={[
-                      styles.listItemCol,
-                      {
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        backgroundColor: '#EFF6FF',
-                        borderColor: '#BFDBFE',
-                        gap: 10,
-                      },
-                    ]}
-                  >
-                    <TechMinistryLogo size={32} />
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Text style={[styles.listItemTitle, { color: '#1D4ED8' }]}>Teknoloji Bakanlığı</Text>
-                      <Text style={styles.bodyTextSmall}>Hizmetler: Site Geri Bildirimi</Text>
-                    </View>
-                  </Pressable>
-                ) : (
-                  <Text style={styles.bodyTextSmall}>Eşleşen kurum veya hizmet bulunamadı.</Text>
+                const foreignMatch =
+                  'dışişleri bakanlığı'.includes(q) ||
+                  'dışişleri'.includes(q) ||
+                  'disisleri bakanligi'.includes(q) ||
+                  'disisleri'.includes(q) ||
+                  'bakanlık'.includes(q);
+                if (!techMatch && !foreignMatch) {
+                  return <Text style={styles.bodyTextSmall}>Eşleşen kurum veya hizmet bulunamadı.</Text>;
+                }
+                return (
+                  <View style={{ gap: 8 }}>
+                    {techMatch && (
+                      <Pressable
+                        onPress={() => setView('tech_ministry')}
+                        style={[
+                          styles.listItemCol,
+                          {
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            backgroundColor: '#EFF6FF',
+                            borderColor: '#BFDBFE',
+                            gap: 10,
+                          },
+                        ]}
+                      >
+                        <TechMinistryLogo size={32} />
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={[styles.listItemTitle, { color: '#1D4ED8' }]}>Teknoloji Bakanlığı</Text>
+                          <Text style={styles.bodyTextSmall}>Hizmetler: Site Geri Bildirimi</Text>
+                        </View>
+                      </Pressable>
+                    )}
+                    {foreignMatch && (
+                      <Pressable
+                        onPress={() => setView('foreign_ministry')}
+                        style={[
+                          styles.listItemCol,
+                          {
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            backgroundColor: '#EFF6FF',
+                            borderColor: '#BFDBFE',
+                            gap: 10,
+                          },
+                        ]}
+                      >
+                        <View
+                          style={{
+                            width: 32,
+                            height: 32,
+                            borderRadius: 16,
+                            backgroundColor: '#FFFFFF',
+                            borderWidth: 1,
+                            borderColor: '#BFDBFE',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Ionicons name="globe-outline" size={18} color="#1D4ED8" />
+                        </View>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={[styles.listItemTitle, { color: '#1D4ED8' }]}>Dışişleri Bakanlığı</Text>
+                          <Text style={styles.bodyTextSmall}>Dışişleri bakanlık hizmetleri</Text>
+                        </View>
+                      </Pressable>
+                    )}
+                  </View>
                 );
               })()}
             </View>
@@ -4453,7 +4571,12 @@ export default function App() {
             {/* Bakanlığımın Hizmetleri Tab */}
             {adminTab === 'ministry' && (() => {
               const ministryName = (currentUser.ministry || '').trim();
-              const isTechAdmin = ministryName.toLocaleLowerCase('tr-TR') === 'teknoloji bakanlığı';
+              const normalizedMinistry = ministryName.toLocaleLowerCase('tr-TR');
+              const isTechAdmin = normalizedMinistry === 'teknoloji bakanlığı';
+              const isForeignAdmin =
+                normalizedMinistry === 'dışişleri bakanlığı' ||
+                normalizedMinistry === 'disisleri bakanligi' ||
+                normalizedMinistry === 'dışişleri';
               return (
                 <View style={{ gap: 16 }}>
                   <View style={styles.noteBox}>
@@ -4461,9 +4584,38 @@ export default function App() {
                       Bağlı Olduğunuz Bakanlık: {ministryName || 'Atanmamış'}.{' '}
                       {isTechAdmin
                         ? 'Site Geri Bildirimi kayıtlarını görüntüleyebilir, yanıt/yorum ekleyebilir ve durumlarını güncelleyebilirsiniz.'
+                        : isForeignAdmin
+                        ? 'Dışişleri Bakanlığı için çevrimiçi hizmet tanımlandığında burada görüntülenecektir.'
                         : 'Site Geri Bildirimi kayıtları yalnızca Teknoloji Bakanlığı\'na bağlı yetkililere gösterilir.'}
                     </Text>
                   </View>
+
+                  {isForeignAdmin && (
+                    <View style={[styles.card, { gap: 12 }]}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <View
+                          style={{
+                            width: 32,
+                            height: 32,
+                            borderRadius: 16,
+                            backgroundColor: '#EFF6FF',
+                            borderWidth: 1,
+                            borderColor: '#BFDBFE',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Ionicons name="globe-outline" size={18} color="#1D4ED8" />
+                        </View>
+                        <Text style={[styles.cardTitle, { flex: 1 }]}>
+                          Dışişleri Bakanlığı — Bakanlık Hizmetleri
+                        </Text>
+                      </View>
+                      <Text style={styles.emptyHint}>
+                        Bu bakanlık için henüz aktif bir çevrimiçi hizmet tanımlanmadı.
+                      </Text>
+                    </View>
+                  )}
 
                   {isTechAdmin && (
                     <View style={[styles.card, { gap: 12 }]}>
