@@ -19,10 +19,8 @@ export function addYearsISO(years: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-export function generateRef(prefix: string): string {
-  const year = new Date().getFullYear();
-  const num = Math.floor(1000 + Math.random() * 8999);
-  return `${prefix}-${year}-${num}`;
+export function generateRef(_prefix?: string): string {
+  return String(Math.floor(1000 + Math.random() * 9000));
 }
 
 export function generateACKN(existingCitizens: Citizen[]): string {
