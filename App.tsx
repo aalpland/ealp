@@ -167,6 +167,75 @@ function CountryFlag({ width = 38, borderColor = 'rgba(255,255,255,0.28)' }: { w
   );
 }
 
+function TechMinistryLogo({ size = 40 }: { size?: number }) {
+  const stroke = Math.max(2, Math.round(size * 0.085));
+  const innerStroke = Math.max(1.5, Math.round(size * 0.07));
+  const ellipseBorder = Math.max(2.5, Math.round(innerStroke * 1.75));
+  return (
+    <View
+      accessibilityLabel="Teknoloji Bakanlığı Logosu"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        overflow: 'hidden',
+        backgroundColor: '#555FFF',
+      }}
+    >
+      <View style={{ flex: 1, backgroundColor: '#555FFF' }} />
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: '#FFC90E',
+          borderTopWidth: innerStroke,
+          borderBottomWidth: innerStroke,
+          borderColor: '#000000',
+        }}
+      />
+      <View style={{ flex: 1, backgroundColor: '#555FFF' }} />
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: 0,
+          bottom: 0,
+          left: (size - innerStroke) / 2,
+          width: innerStroke,
+          backgroundColor: '#000000',
+        }}
+      />
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          borderWidth: ellipseBorder,
+          borderColor: '#000000',
+          backgroundColor: 'transparent',
+          transform: [{ scaleX: 0.48 }],
+        }}
+      />
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          borderRadius: size / 2,
+          borderWidth: stroke,
+          borderColor: '#000000',
+        }}
+      />
+    </View>
+  );
+}
+
 export default function App() {
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
@@ -2190,10 +2259,18 @@ export default function App() {
                       <Pressable
                         key={s.id}
                         onPress={() => setView(s.id)}
-                        style={[styles.listItemCol, { gap: 2 }]}
+                        style={[
+                          styles.listItemCol,
+                          s.id === 'tech_ministry'
+                            ? { flexDirection: 'row', alignItems: 'center', gap: 10 }
+                            : { gap: 2 },
+                        ]}
                       >
-                        <Text style={[styles.listItemTitle, { fontSize: 13 }]}>{s.label}</Text>
-                        <Text style={styles.bodyTextSmall}>{s.desc}</Text>
+                        {s.id === 'tech_ministry' && <TechMinistryLogo size={28} />}
+                        <View style={{ flex: s.id === 'tech_ministry' ? 1 : undefined, gap: 2 }}>
+                          <Text style={[styles.listItemTitle, { fontSize: 13 }]}>{s.label}</Text>
+                          <Text style={styles.bodyTextSmall}>{s.desc}</Text>
+                        </View>
                       </Pressable>
                     ))}
                     {decreeHits.map((d) => (
@@ -2789,11 +2866,14 @@ export default function App() {
           <View style={{ gap: 16 }}>
             <View style={[styles.card, { gap: 12 }]}>
               <View style={styles.rowBetween}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.pageHeading}>Teknoloji Bakanlığı</Text>
-                  <Text style={styles.pageSub}>
-                    Bakanlık hizmetleri ve dijital geri bildirim işlemleri
-                  </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                  <TechMinistryLogo size={44} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.pageHeading}>Teknoloji Bakanlığı</Text>
+                    <Text style={styles.pageSub}>
+                      Bakanlık hizmetleri ve dijital geri bildirim işlemleri
+                    </Text>
+                  </View>
                 </View>
                 <Pressable onPress={() => setView('home')} style={styles.secondaryBtn}>
                   <Text style={styles.secondaryBtnText}>Ana Sayfa</Text>
@@ -2902,10 +2982,22 @@ export default function App() {
                 return techMatch ? (
                   <Pressable
                     onPress={() => setView('tech_ministry')}
-                    style={[styles.listItemCol, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', gap: 2 }]}
+                    style={[
+                      styles.listItemCol,
+                      {
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        backgroundColor: '#EFF6FF',
+                        borderColor: '#BFDBFE',
+                        gap: 10,
+                      },
+                    ]}
                   >
-                    <Text style={[styles.listItemTitle, { color: '#1D4ED8' }]}>Teknoloji Bakanlığı</Text>
-                    <Text style={styles.bodyTextSmall}>Hizmetler: Site Geri Bildirimi</Text>
+                    <TechMinistryLogo size={32} />
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={[styles.listItemTitle, { color: '#1D4ED8' }]}>Teknoloji Bakanlığı</Text>
+                      <Text style={styles.bodyTextSmall}>Hizmetler: Site Geri Bildirimi</Text>
+                    </View>
                   </Pressable>
                 ) : (
                   <Text style={styles.bodyTextSmall}>Eşleşen kurum veya hizmet bulunamadı.</Text>
@@ -4375,9 +4467,12 @@ export default function App() {
 
                   {isTechAdmin && (
                     <View style={[styles.card, { gap: 12 }]}>
-                      <Text style={styles.cardTitle}>
-                        Teknoloji Bakanlığı — Site Geri Bildirimi ({state.siteFeedbacks.length})
-                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <TechMinistryLogo size={32} />
+                        <Text style={[styles.cardTitle, { flex: 1 }]}>
+                          Teknoloji Bakanlığı — Site Geri Bildirimi ({state.siteFeedbacks.length})
+                        </Text>
+                      </View>
                       {state.siteFeedbacks.length === 0 ? (
                         <Text style={styles.emptyHint}>Henüz site geri bildirimi gönderilmemiş.</Text>
                       ) : (
